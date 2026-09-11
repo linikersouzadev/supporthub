@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: supporthub
+          POSTGRES_PASSWORD: supporthub
+          POSTGRES_DB: supporthub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supporthub -d supporthub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      HOST: 127.0.0.1
+      PORT: 3333
+      LOG_LEVEL: silent
+      BODY_LIMIT: 1048576
+      WEB_ORIGIN: http://localhost:5173
+      VITE_API_URL: http://localhost:3333
+      DATABASE_URL: postgresql://supporthub:supporthub@localhost:5432/supporthub?schema=public
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@12.3.4 --activate
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          else
+            echo "pnpm-lock.yaml not committed yet; bootstrapping lockfile. Commit it after the first local install."
+            pnpm install --no-frozen-lockfile
+          fi
+
+      - name: Generate Prisma Client
+        run: pnpm db:generate
+
+      - name: Apply migrations
+        run: pnpm db:migrate:deploy
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @supporthub/web exec playwright install --with-deps chromium
+
+      - name: E2E smoke test
+        run: pnpm test:e2e
+
+      - name: Secret scan
+        run: pnpm security:secrets
+
+      - name: Dependency audit
+        run: pnpm security:audit

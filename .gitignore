@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+.env
+.env.*
+!.env.example
+dist/
+coverage/
+.vite/
+.turbo/
+*.log
+.DS_Store
+.idea/
+.vscode/
+packages/db/src/generated/

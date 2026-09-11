@@ -1,0 +1,40 @@
+{
+  "name": "supporthub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "pnpm build:packages && turbo run dev",
+    "build:packages": "pnpm db:generate && pnpm --filter @supporthub/domain build && pnpm --filter @supporthub/db build && pnpm --filter @supporthub/ui build",
+    "build": "pnpm db:generate && turbo run build",
+    "lint": "eslint \"apps/**/*.{ts,tsx}\" \"packages/**/*.{ts,tsx}\"",
+    "typecheck": "pnpm db:generate && turbo run typecheck",
+    "test": "pnpm db:generate && turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @supporthub/db db:generate",
+    "db:migrate": "pnpm --filter @supporthub/db db:migrate",
+    "db:migrate:dev": "pnpm --filter @supporthub/db db:migrate:dev",
+    "db:migrate:deploy": "pnpm --filter @supporthub/db db:migrate:deploy",
+    "db:studio": "pnpm --filter @supporthub/db db:studio",
+    "db:seed": "pnpm --filter @supporthub/db db:seed",
+    "security:secrets": "node scripts/check-secrets.mjs",
+    "security:audit": "pnpm audit --prod --audit-level high",
+    "test:e2e": "pnpm --filter @supporthub/web test:e2e"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.0.12",
+    "@types/react-dom": "^19.0.4",
+    "eslint": "^10.10.0",
+    "prettier": "^3.9.6",
+    "turbo": "^2.10.10",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.70.0"
+  }
+}
