@@ -7,10 +7,17 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   BODY_LIMIT: z.coerce.number().int().positive().max(10 * 1024 * 1024).default(1024 * 1024),
   WEB_ORIGIN: z.string().url(),
+  APP_URL: z.string().url().optional(),
   DATABASE_URL: z.string().startsWith('postgresql://'),
+  SESSION_COOKIE_NAME: z.string().min(1).default('supporthub_session'),
+  SESSION_TTL_HOURS: z.coerce.number().int().positive().max(24 * 90).default(24 * 7),
+  INVITATION_TTL_HOURS: z.coerce.number().int().positive().max(24 * 30).default(72),
+  LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().max(100).default(10),
+  LOGIN_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().max(3600).default(60),
 });
 
-export type AppConfig = z.infer<typeof envSchema>;
+type ParsedConfig = z.infer<typeof envSchema>;
+export type AppConfig = Omit<ParsedConfig, 'APP_URL'> & { APP_URL: string };
 
 export class EnvironmentConfigurationError extends Error {
   constructor(public readonly issues: string[]) {
@@ -31,5 +38,5 @@ export function loadConfig(input: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new EnvironmentConfigurationError(issues);
   }
 
-  return parsed.data;
+  return { ...parsed.data, APP_URL: parsed.data.APP_URL ?? parsed.data.WEB_ORIGIN };
 }

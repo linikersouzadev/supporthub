@@ -1,16 +1,28 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import type { DatabaseClient } from '@supporthub/db';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from '../config/env.js';
+import { registerAuditRoutes } from '../modules/audit/audit.routes.js';
+import { registerAuthRoutes } from '../modules/auth/auth.routes.js';
+import { registerClientRoutes } from '../modules/clients/client.routes.js';
+import { createAuthGuards } from '../modules/auth/guards.js';
 import { registerHealthRoutes, type DatabaseReadiness } from '../modules/health/health.routes.js';
+import { registerUserRoutes } from '../modules/users/user.routes.js';
+import { registerWorkspaceRoutes } from '../modules/workspaces/workspace.routes.js';
 import { registerErrorHandlers } from '../shared/errors/error-handler.js';
 
 export interface BuildAppOptions {
   config: AppConfig;
   database: DatabaseReadiness;
+  databaseClient?: DatabaseClient;
 }
 
-export async function buildApp({ config, database }: BuildAppOptions): Promise<FastifyInstance> {
+export async function buildApp({
+  config,
+  database,
+  databaseClient,
+}: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     bodyLimit: config.BODY_LIMIT,
     logger:
@@ -24,6 +36,12 @@ export async function buildApp({ config, database }: BuildAppOptions): Promise<F
                 'req.headers.cookie',
                 'request.headers.authorization',
                 'request.headers.cookie',
+                'password',
+                'passwordHash',
+                '*.password',
+                '*.passwordHash',
+                '*.token',
+                '*.tokenHash',
               ],
               censor: '[REDACTED]',
             },
@@ -34,10 +52,9 @@ export async function buildApp({ config, database }: BuildAppOptions): Promise<F
     }),
   });
 
-  await app.register(helmet, {
-    global: true,
-  });
+  app.decorateRequest('auth', null);
 
+  await app.register(helmet, { global: true });
   await app.register(cors, {
     origin: config.WEB_ORIGIN,
     credentials: true,
@@ -50,6 +67,15 @@ export async function buildApp({ config, database }: BuildAppOptions): Promise<F
 
   registerErrorHandlers(app);
   await registerHealthRoutes(app, database);
+
+  if (databaseClient) {
+    const guards = createAuthGuards(databaseClient, config);
+    await registerAuthRoutes(app, { db: databaseClient, config, guards });
+    await registerWorkspaceRoutes(app, { db: databaseClient, guards });
+    await registerUserRoutes(app, { db: databaseClient, config, guards });
+    await registerAuditRoutes(app, { db: databaseClient, guards });
+    await registerClientRoutes(app, { db: databaseClient, guards });
+  }
 
   return app;
 }

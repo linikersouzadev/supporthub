@@ -1,275 +1,285 @@
 # SupportHub
 
-SupportHub is a support-operations platform foundation built as a modular monolith. Prompt 01 intentionally implements **only the technical baseline**: web, API, PostgreSQL/Prisma infrastructure, observability, tests, CI and architecture records. Business domains start in later prompts.
+SupportHub is a modular-monolith support operations platform. Blocks 1–2 established the technical foundation, Workspace tenancy, authentication, opaque sessions, RBAC, internal users, invitations and audit. **Block 3 adds the client context that future tickets will reference: Organizations, Projects and Contacts.**
 
-## What exists in Block 1
+## Current scope
 
-- pnpm monorepo + Turborepo orchestration;
 - React + TypeScript + Vite frontend;
 - Fastify + TypeScript API;
-- PostgreSQL via Docker Compose;
-- Prisma 7 infrastructure using the PostgreSQL driver adapter;
-- `/health` and `/ready` endpoints;
-- environment validation with Zod;
-- request/correlation IDs and structured logging;
-- global stable API error envelope;
-- explicit CORS and security headers;
-- minimal UI tokens and accessible technical landing page;
-- Vitest tests for API/config/web plus a DB integration test;
-- GitHub Actions quality pipeline;
-- ADRs for the initial architecture decisions.
+- PostgreSQL + Prisma;
+- `User`, `Workspace`, `WorkspaceMembership`, `Session`, `WorkspaceInvitation`, `AuditLog`;
+- `Organization` (client company), `Project` (enterprise/unit/work site) and `Contact` (external person);
+- opaque high-entropy sessions in `HttpOnly` cookies; only token hashes are stored;
+- versioned Node.js `crypto.scrypt` password hashing;
+- active Workspace selected and validated server-side;
+- server-side RBAC (`ADMIN`, `MANAGER`, `SUPPORT`, `ANALYST`);
+- client-domain pagination, search, active/inactive lifecycle and audit events;
+- explicit Workspace isolation on every client query/mutation;
+- cross-tenant and cross-organization integration tests;
+- `/health` and `/ready` remain intact.
+
+Still intentionally out of scope: tickets, timeline/messages, attachments, technical problems, knowledge, training, SLA/dashboard/reporting, WhatsApp/e-mail integration, AI, external client portal and billing.
 
 ## Prerequisites
 
-- Node.js 22.13+;
-- pnpm 12.3.4 (Corepack recommended);
+- Node.js 22.13+ (the validated local environment also uses Node 24);
+- pnpm 12.3.4;
 - Docker with Docker Compose.
 
-### Enable pnpm
-
-```bash
-corepack enable
-corepack prepare pnpm@12.3.4 --activate
-```
-
-## Setup
-
-1. Copy the local environment template:
-
-```bash
-cp .env.example .env
-```
-
-Windows PowerShell:
+## Local setup
 
 ```powershell
 Copy-Item .env.example .env
-```
-
-2. Install dependencies:
-
-```bash
 pnpm install
-```
-
-The first successful install generates `pnpm-lock.yaml`. Commit that lockfile. The CI workflow uses `--frozen-lockfile` automatically once the file exists.
-
-3. Start PostgreSQL:
-
-```bash
 docker compose up -d postgres
-```
-
-4. Generate Prisma Client:
-
-```bash
 pnpm db:generate
-```
-
-5. Run migrations:
-
-```bash
 pnpm db:migrate:dev
 ```
 
-The Prompt 01 schema contains no business models, so an initial run may report that the database is already in sync rather than creating a meaningful migration. Business migrations begin with later domain prompts.
+When Prisma asks for a migration name on a fresh working copy, use a descriptive name such as `add_client_entities`. Existing repositories should apply the committed migration normally.
 
-6. Start web and API:
+Create the first Workspace + Administrator when needed:
 
-```bash
+```powershell
+pnpm bootstrap:admin
+```
+
+Start the application:
+
+```powershell
 pnpm dev
 ```
 
 Defaults:
 
-- Web: http://localhost:5173
-- API: http://localhost:3333
-- Health: http://localhost:3333/health
-- Readiness: http://localhost:3333/ready
+- Web: `http://localhost:5173`
+- API: `http://localhost:3333`
+- Health: `http://localhost:3333/health`
+- Readiness: `http://localhost:3333/ready`
+- Login: `http://localhost:5173/login`
+- Clients: `http://localhost:5173/clients`
 
-## Root commands
+## Client hierarchy
 
-```bash
-pnpm dev                # build foundation packages and run web + API in watch mode
-pnpm build              # build workspace packages/apps in dependency order
-pnpm lint               # ESLint for TypeScript/TSX sources
-pnpm typecheck          # strict TypeScript checks
-pnpm test               # Vitest across the monorepo
-pnpm test:e2e           # Playwright Chromium smoke test (requires a prior build)
-pnpm format             # format files with Prettier
-pnpm format:check       # verify formatting
-pnpm security:secrets   # local obvious-secret pattern scan
-pnpm security:audit     # production dependency audit
+```text
+Workspace
+  └─ Organization (client)
+       ├─ Project (enterprise/unit/work site)
+       └─ Contact (external person)
+            └─ optional Project
 ```
 
-### Database commands
+`User` and `Contact` are intentionally different concepts. A `User` is an authenticated internal SupportHub identity. A `Contact` is an external person connected to a client and does not receive login credentials in this block.
 
-```bash
-pnpm db:generate
-pnpm db:migrate
-pnpm db:migrate:dev
+Every Organization, Project and Contact stores `workspaceId`. Projects additionally store `organizationId`; Contacts store `organizationId` and an optional `projectId`. The API validates that referenced parents belong to the same active Workspace and that a Contact's Project belongs to the same Organization.
+
+## Client lifecycle
+
+Organizations, Projects and Contacts use `ACTIVE` / `INACTIVE` rather than normal hard deletion.
+
+- disabling preserves data and future historical references;
+- disabling an Organization does not cascade status to Projects/Contacts;
+- new Projects/Contacts cannot be created below an inactive Organization;
+- new Contacts cannot be assigned to an inactive Project;
+- reactivating a Project requires an active parent Organization;
+- reactivating a Contact requires its Organization, and its Project when present, to be active.
+
+There are no client-domain `DELETE` endpoints.
+
+## Authentication design
+
+The browser never receives a reusable bearer token in JSON and no auth token is stored in `localStorage` or `sessionStorage`.
+
+Login creates a random opaque token. The browser receives it only in an `HttpOnly` cookie; PostgreSQL stores only SHA-256 of that random token. Session expiry, revocation and active workspace are server-side. Role/membership changes are re-evaluated on subsequent requests instead of being frozen inside a long-lived JWT.
+
+Cookie defaults:
+
+- `HttpOnly`;
+- `SameSite=Lax`;
+- `Path=/`;
+- `Secure` in production.
+
+CORS accepts only `WEB_ORIGIN` with credentials. Mutating browser requests reject an incompatible `Origin` header.
+
+## Workspace isolation
+
+A protected workspace request validates:
+
+1. session token;
+2. session expiry/revocation;
+3. global user status;
+4. active Workspace from the server-side session;
+5. active membership;
+6. role/permission.
+
+Client endpoints never accept a body `workspaceId` as tenant authority. IDs from another Workspace return not-found behavior rather than revealing that the resource exists elsewhere.
+
+Changing Workspace through `POST /auth/select-workspace` invalidates frontend queries under the shared `workspace-scoped` query key, including Organizations, Projects and Contacts.
+
+## Roles and permissions
+
+| Permission | Administrador | Gestor | Suporte | Analista/Dev |
+| --- | ---: | ---: | ---: | ---: |
+| workspace.read | yes | yes | yes | yes |
+| workspace.manage | yes | no | no | no |
+| members.read | yes | yes | no | no |
+| members.invite | yes | no | no | no |
+| members.change_role | yes | no | no | no |
+| members.disable | yes | no | no | no |
+| audit.read | yes | no | no | no |
+| clients.read | yes | yes | yes | yes |
+| clients.write | yes | yes | yes | no |
+| clients.disable | yes | yes | no | no |
+
+Frontend permission checks alter UX only. Fastify guards remain authoritative.
+
+## Client API routes
+
+```text
+GET   /organizations
+POST  /organizations
+GET   /organizations/:organizationId
+PATCH /organizations/:organizationId
+POST  /organizations/:organizationId/disable
+POST  /organizations/:organizationId/enable
+
+GET   /organizations/:organizationId/projects
+POST  /organizations/:organizationId/projects
+GET   /projects/:projectId
+PATCH /projects/:projectId
+POST  /projects/:projectId/disable
+POST  /projects/:projectId/enable
+
+GET   /contacts
+POST  /contacts
+GET   /contacts/:contactId
+PATCH /contacts/:contactId
+POST  /contacts/:contactId/disable
+POST  /contacts/:contactId/enable
+```
+
+Lists are paginated. Organization search covers name; Project search covers name/code; Contact search covers name/e-mail/phone. No external search engine is introduced.
+
+## Audit events added by Block 3
+
+```text
+ORGANIZATION_CREATED
+ORGANIZATION_UPDATED
+ORGANIZATION_DISABLED
+ORGANIZATION_ENABLED
+PROJECT_CREATED
+PROJECT_UPDATED
+PROJECT_DISABLED
+PROJECT_ENABLED
+CONTACT_CREATED
+CONTACT_UPDATED
+CONTACT_DISABLED
+CONTACT_ENABLED
+```
+
+The existing `AuditLog` remains append-only over HTTP. Client mutations and their audit entries are written transactionally.
+
+## Test database safety
+
+Integration tests run only when `TEST_DATABASE_URL` exists. Use a dedicated local database, for example:
+
+```powershell
+$env:TEST_DATABASE_URL="postgresql://supporthub:supporthub@localhost:5432/supporthub_test?schema=public"
+$env:DATABASE_URL=$env:TEST_DATABASE_URL
 pnpm db:migrate:deploy
-pnpm db:studio
-pnpm db:seed
+pnpm test
 ```
+
+When finished:
+
+```powershell
+Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
+```
+
+Do not point integration tests at production. The repository does not run `prisma migrate reset` automatically.
+
+The Turborepo `test` task is intentionally uncached and receives `DATABASE_URL` / `TEST_DATABASE_URL`, preventing critical integration tests from silently reusing a previous skipped result.
+
+## Quality commands
+
+From the repository root:
+
+```powershell
+pnpm db:generate
+pnpm db:migrate:dev
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Then run:
+
+```powershell
+pnpm dev
+```
+
+and verify `/health`, `/ready`, login/session and the Clients UI in the browser.
+
+For E2E, build/bootstrap first and provide the local administrator credentials through environment variables:
+
+```powershell
+$env:E2E_ADMIN_EMAIL="your-admin@example.com"
+$env:E2E_ADMIN_PASSWORD="your-local-password"
+pnpm test:e2e
+```
+
+The Playwright flow covers authentication/session plus creating an Organization, Project and Contact and editing the Contact.
 
 ## Architecture
 
 ```text
 apps/
-  web/       React application, routes, providers and future feature folders
-  api/       Fastify HTTP boundary and future backend modules
+  api/
+    src/modules/
+      auth/
+      workspaces/
+      users/
+      audit/
+      clients/
+      health/
+  web/
+    src/features/
+      auth/
+      workspace/
+      users/
+      audit/
+      clients/
+      home/
 
 packages/
-  domain/    Pure business rules introduced progressively
-  db/        Prisma, migrations, generated client and persistence infrastructure
-  ui/        Minimal reusable UI foundation
-  config/    Shared TypeScript and ESLint configuration
-
-docs/
-  adr/       Architectural Decision Records
-  architecture/
-  specs/     implementation prompts/source specifications
+  domain/   pure Role/Permission policy
+  db/       Prisma schema/client/migrations
+  ui/       base UI tokens/components
+  config/   TypeScript/ESLint configuration
 ```
 
-The backend is a **modular monolith**. Do not create microservices for future modules without a new architectural decision.
-
-## Environment variables
-
-| Variable | Purpose | Example |
-| --- | --- | --- |
-| `NODE_ENV` | runtime environment | `development` |
-| `HOST` | API bind address | `0.0.0.0` |
-| `PORT` | API port | `3333` |
-| `LOG_LEVEL` | Pino/Fastify logging level | `info` |
-| `BODY_LIMIT` | maximum request body in bytes | `1048576` |
-| `WEB_ORIGIN` | only browser origin accepted by CORS | `http://localhost:5173` |
-| `VITE_API_URL` | browser API base URL | `http://localhost:3333` |
-| `DATABASE_URL` | PostgreSQL connection string | see `.env.example` |
-| `POSTGRES_*` | local Docker database settings | see `.env.example` |
-
-Environment values are validated by the API at startup. Invalid required configuration causes startup to fail rather than silently using unsafe values.
-
-## Health semantics
-
-`GET /health` proves the HTTP process is alive and intentionally does not contact dependencies.
-
-`GET /ready` checks PostgreSQL. It returns HTTP 503 when the database cannot be reached, so orchestration/monitoring does not treat a broken process as ready to serve work.
-
-## Error envelope
-
-Unhandled API failures use a stable response shape:
-
-```json
-{
-  "error": {
-    "code": "INTERNAL_ERROR",
-    "message": "Ocorreu um erro inesperado.",
-    "requestId": "..."
-  }
-}
-```
-
-Stack traces are logged server-side where appropriate and are not returned to clients.
-
-## Tests
-
-```bash
-pnpm test
-```
-
-Covered in Prompt 01:
-
-- `/health` success;
-- global error contract;
-- request ID response header;
-- `/ready` success and failure behavior;
-- environment validation;
-- frontend application render;
-- frontend API online state;
-- real PostgreSQL connectivity when `DATABASE_URL` is available.
-
-The PostgreSQL integration test skips only when no `DATABASE_URL` exists. CI provides a real PostgreSQL service, so it runs there.
-
-A Playwright smoke test is also prepared in `apps/web/e2e`. Run `pnpm build` first, then `pnpm test:e2e`; Playwright starts the built API and Vite preview automatically.
-
-## CI
-
-`.github/workflows/ci.yml` runs:
-
-1. install;
-2. Prisma Client generation;
-3. migration deploy;
-4. lint;
-5. typecheck;
-6. tests with PostgreSQL service;
-7. build;
-8. Playwright Chromium smoke test against the built web + real API;
-9. basic secret scan;
-10. dependency audit.
-
-After the first local `pnpm install`, commit the generated `pnpm-lock.yaml`; CI will then enforce frozen installs.
+Architectural decisions are documented under `docs/adr`.
 
 ## Troubleshooting
 
-### PostgreSQL unavailable
+### Client data from another Workspace appears
 
-```bash
-docker compose ps
-docker compose logs postgres
-```
+This is a blocking security defect. Confirm the session's active Workspace and run the `clients.integration.test.ts` suite against `supporthub_test`. Every client query must scope by `request.auth.workspaceId`.
 
-Confirm that `DATABASE_URL` matches the Docker credentials and that `/ready` changes from 503 to 200 after PostgreSQL becomes healthy.
+### Cannot create a Project or Contact
 
-### Port 5432 already in use
+Check parent status. An inactive Organization blocks new Projects and Contacts. An inactive Project cannot be selected for a new Contact.
 
-Change `POSTGRES_PORT` in `.env`, for example:
+### Integration tests are skipped
 
-```dotenv
-POSTGRES_PORT=5433
-DATABASE_URL=postgresql://supporthub:supporthub@localhost:5433/supporthub?schema=public
-```
+`TEST_DATABASE_URL` is missing from the process. Configure a dedicated test database and apply migrations before running `pnpm test`.
 
-Restart Docker Compose.
+### Browser retains old client data after switching Workspace
 
-### API/Web port already in use
+The Workspace selector must invalidate the `workspace-scoped` TanStack Query tree. Do not create client queries outside that key prefix.
 
-Change `PORT`, `WEB_ORIGIN`, and/or `VITE_API_URL` as appropriate. Vite's local port can also be changed in `apps/web/vite.config.ts` if needed.
+## Next block
 
-### Migration pending
-
-Development:
-
-```bash
-pnpm db:migrate:dev
-```
-
-Deployment/staging:
-
-```bash
-pnpm db:migrate:deploy
-```
-
-Never edit a migration already applied to production.
-
-### Missing environment
-
-Copy `.env.example` to `.env`. API startup intentionally rejects malformed or missing `WEB_ORIGIN`/`DATABASE_URL`.
-
-## Not implemented yet
-
-Prompt 01 stops before:
-
-- Workspace model;
-- authentication/session;
-- internal users;
-- RBAC;
-- customer organizations/projects/contacts;
-- tickets;
-- technical problems;
-- knowledge base;
-- training;
-- dashboard;
-- WhatsApp/e-mail/AI/billing.
-
-The next block is **Workspace + authentication + session + internal users + RBAC + audit baseline**.
+**Block 4 — Ticket core** may now use real `organizationId`, `projectId` and `contactId` references. It should introduce ticket creation/listing/classification/assignment/status basics without reimplementing client identity or tenant isolation.

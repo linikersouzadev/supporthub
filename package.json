@@ -24,7 +24,8 @@
     "db:seed": "pnpm --filter @supporthub/db db:seed",
     "security:secrets": "node scripts/check-secrets.mjs",
     "security:audit": "pnpm audit --prod --audit-level high",
-    "test:e2e": "pnpm --filter @supporthub/web test:e2e"
+    "test:e2e": "pnpm --filter @supporthub/web test:e2e",
+    "bootstrap:admin": "pnpm build:packages && pnpm --filter @supporthub/api bootstrap:admin"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

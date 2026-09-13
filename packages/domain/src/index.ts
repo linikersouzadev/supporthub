@@ -1,5 +1,10 @@
-/**
- * Domain package intentionally starts almost empty.
- * Business rules are introduced only by the prompt responsible for each domain.
- */
-export {};
+export {
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  ROLES,
+  isRole,
+  permissionsForRole,
+  roleHasPermission,
+  type Permission,
+  type Role,
+} from './rbac.js';

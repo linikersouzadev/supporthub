@@ -2,22 +2,28 @@
 
 - Status: Accepted
 - Date: 2026-09-08
+- Updated: 2026-09-12 (Prompt 03)
 
 ## Context
 
-The first deployment may use a single company, but SupportHub may later become a SaaS product. Retrofitting tenant isolation after business data exists is expensive and risky.
+SupportHub starts internal-first, but may later become multi-tenant/SaaS. Adding tenant isolation after operational data exists would be expensive and security-sensitive.
 
 ## Decision
 
-`Workspace` will be introduced as the tenant boundary in Prompt 02. Every business entity must belong to a workspace directly or through an unambiguous structural relationship. Server-side authorization and persistence queries must enforce the active workspace.
+`Workspace` is the tenant boundary. `User` is global and participates in a workspace through `WorkspaceMembership`; role and membership status therefore belong to the membership, not to the global user.
 
-## Alternatives considered
+The active workspace is stored on the server-side `Session`. A browser may request a workspace switch, but the server only accepts it when an `ACTIVE` membership exists. Workspace-scoped HTTP handlers derive the tenant from the validated session and scope persistence queries by that workspace.
 
-- Add tenancy only after the product becomes SaaS.
-- Separate database per customer from day one.
+Application-layer authorization is the enforcement mechanism in the MVP. PostgreSQL RLS is intentionally deferred as a future hardening option rather than adding a second authorization system immediately.
+
+## Security invariant
+
+Knowing a UUID from another workspace must never be sufficient to read or mutate that workspace. Cross-workspace access is an automated integration-test case.
 
 ## Consequences
 
-- the MVP carries a small amount of tenant-awareness early;
-- cross-tenant leakage becomes a first-class security test;
-- billing, plans and complex tenant provisioning remain out of scope.
+- client entities introduced in Prompt 03 carry `workspaceId` directly, while Project/Contact parent relations are additionally validated within the same Workspace;
+- server-side guards require authentication, active workspace and permission before protected operations;
+- role changes immediately affect subsequent requests because role is read from membership, not embedded in a token;
+- multi-workspace users are supported without duplicating identity;
+- billing, plans and public workspace provisioning remain out of scope.

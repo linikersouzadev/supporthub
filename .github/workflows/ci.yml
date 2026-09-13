@@ -32,6 +32,20 @@ jobs:
       WEB_ORIGIN: http://localhost:5173
       VITE_API_URL: http://localhost:3333
       DATABASE_URL: postgresql://supporthub:supporthub@localhost:5432/supporthub?schema=public
+      TEST_DATABASE_URL: postgresql://supporthub:supporthub@localhost:5432/supporthub?schema=public
+      APP_URL: http://localhost:5173
+      SESSION_COOKIE_NAME: supporthub_session
+      SESSION_TTL_HOURS: 168
+      INVITATION_TTL_HOURS: 72
+      LOGIN_RATE_LIMIT_MAX: 10
+      LOGIN_RATE_LIMIT_WINDOW_SECONDS: 60
+      BOOTSTRAP_WORKSPACE_NAME: SupportHub Local
+      BOOTSTRAP_WORKSPACE_SLUG: supporthub-local
+      BOOTSTRAP_ADMIN_NAME: CI Administrator
+      BOOTSTRAP_ADMIN_EMAIL: admin@example.com
+      BOOTSTRAP_ADMIN_PASSWORD: change-this-local-password
+      E2E_ADMIN_EMAIL: admin@example.com
+      E2E_ADMIN_PASSWORD: change-this-local-password
 
     steps:
       - name: Checkout
@@ -62,6 +76,9 @@ jobs:
 
       - name: Apply migrations
         run: pnpm db:migrate:deploy
+
+      - name: Bootstrap first administrator
+        run: pnpm bootstrap:admin
 
       - name: Lint
         run: pnpm lint

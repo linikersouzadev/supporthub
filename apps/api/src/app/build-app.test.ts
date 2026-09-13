@@ -9,7 +9,13 @@ const config: AppConfig = {
   LOG_LEVEL: 'silent',
   BODY_LIMIT: 1024 * 1024,
   WEB_ORIGIN: 'http://localhost:5173',
+  APP_URL: 'http://localhost:5173',
   DATABASE_URL: 'postgresql://supporthub:supporthub@localhost:5432/supporthub',
+  SESSION_COOKIE_NAME: 'supporthub_session',
+  SESSION_TTL_HOURS: 168,
+  INVITATION_TTL_HOURS: 72,
+  LOGIN_RATE_LIMIT_MAX: 10,
+  LOGIN_RATE_LIMIT_WINDOW_SECONDS: 60,
 };
 
 const apps: Awaited<ReturnType<typeof buildApp>>[] = [];

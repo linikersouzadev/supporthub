@@ -7,5 +7,201 @@ datasource db {
   provider = "postgresql"
 }
 
-// Business models intentionally begin in Prompt 02+.
-// Keeping this schema empty prevents premature domain decisions.
+enum UserStatus {
+  PENDING
+  ACTIVE
+  DISABLED
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  DISABLED
+}
+
+enum WorkspaceRole {
+  ADMIN
+  MANAGER
+  SUPPORT
+  ANALYST
+}
+
+enum ClientEntityStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model User {
+  id           String     @id @default(uuid())
+  name         String
+  email        String     @unique
+  passwordHash String
+  status       UserStatus @default(ACTIVE)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  memberships       WorkspaceMembership[]
+  sessions          Session[]
+  invitationsSent   WorkspaceInvitation[] @relation("InvitationInviter")
+  auditLogs         AuditLog[]             @relation("AuditActor")
+
+  @@index([status])
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships       WorkspaceMembership[]
+  activeSessions    Session[]              @relation("ActiveWorkspace")
+  invitations       WorkspaceInvitation[]
+  auditLogs         AuditLog[]
+  organizations     Organization[]
+  projects          Project[]
+  contacts          Contact[]
+}
+
+model WorkspaceMembership {
+  id          String           @id @default(uuid())
+  userId      String
+  workspaceId String
+  role        WorkspaceRole
+  status      MembershipStatus @default(ACTIVE)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId, role, status])
+  @@index([userId, status])
+}
+
+model Session {
+  id                String   @id @default(uuid())
+  userId            String
+  activeWorkspaceId String?
+  tokenHash         String   @unique
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+  lastSeenAt        DateTime @default(now())
+  revokedAt         DateTime?
+
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeWorkspace Workspace? @relation("ActiveWorkspace", fields: [activeWorkspaceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([activeWorkspaceId])
+  @@index([expiresAt])
+}
+
+model WorkspaceInvitation {
+  id              String        @id @default(uuid())
+  workspaceId     String
+  email           String
+  role            WorkspaceRole
+  tokenHash       String        @unique
+  invitedByUserId String
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User      @relation("InvitationInviter", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, email])
+  @@index([workspaceId, acceptedAt, revokedAt, expiresAt])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  workspaceId String?
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String?
+  before      Json?
+  after       Json?
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+  requestId   String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  actor     User?      @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+}
+
+
+model Organization {
+  id          String             @id @default(uuid())
+  workspaceId String
+  name        String
+  notes       String?
+  status      ClientEntityStatus @default(ACTIVE)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  projects  Project[]
+  contacts  Contact[]
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, name])
+}
+
+model Project {
+  id             String             @id @default(uuid())
+  workspaceId    String
+  organizationId String
+  name           String
+  code           String?
+  notes          String?
+  status         ClientEntityStatus @default(ACTIVE)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contacts     Contact[]
+
+  @@index([workspaceId, organizationId])
+  @@index([organizationId, status])
+  @@index([workspaceId, name])
+}
+
+model Contact {
+  id             String             @id @default(uuid())
+  workspaceId    String
+  organizationId String
+  projectId      String?
+  name           String
+  email          String?
+  phone          String?
+  roleTitle      String?
+  notes          String?
+  status         ClientEntityStatus @default(ACTIVE)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, organizationId])
+  @@index([workspaceId, projectId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, name])
+  @@index([workspaceId, email])
+}

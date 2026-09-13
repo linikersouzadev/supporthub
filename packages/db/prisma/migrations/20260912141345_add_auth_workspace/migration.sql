@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "WorkspaceInvitation_workspaceId_acceptedAt_revokedAt_expiresAt_" RENAME TO "WorkspaceInvitation_workspaceId_acceptedAt_revokedAt_expire_idx";

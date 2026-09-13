@@ -1,1 +1,3 @@
-process.stdout.write('SupportHub seed: no business fixtures are defined in Prompt 01.\n');
+process.stdout.write(
+  'SupportHub seed: use `pnpm bootstrap:admin` to create the first Workspace and Administrator.\n',
+);

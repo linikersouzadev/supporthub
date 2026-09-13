@@ -2,50 +2,80 @@
 
 ## Baseline
 
-Prompt 01 establishes a small modular-monolith foundation. The React web client and Fastify API are separate processes, while the backend remains one deployable modular application.
+SupportHub remains a modular monolith. React/Vite and Fastify run as separate processes, while backend business capabilities live as modules in one API application.
 
-## Repository boundaries
-
-- `apps/web`: React UI, routes, providers and feature composition.
-- `apps/api`: HTTP boundary, application composition, plugins and domain modules.
-- `packages/domain`: pure business rules introduced only when their domain prompt arrives.
-- `packages/db`: Prisma schema/client, migrations, seed and persistence adapters.
-- `packages/ui`: small reusable design-system foundation.
-- `packages/config`: shared lint and TypeScript configuration.
-
-## Current request path
+## Authenticated request path
 
 ```text
 Browser
-  -> apps/web
-  -> GET /health
-  -> apps/api
-  -> health module
-```
-
-Readiness adds the database dependency:
-
-```text
-GET /ready
-  -> apps/api
-  -> DatabaseReadiness
-  -> @supporthub/db
-  -> Prisma Client + @prisma/adapter-pg
+  -> HttpOnly opaque session cookie
+  -> Fastify
+  -> requireAuth
+       -> hash cookie token
+       -> Session + User
+  -> requireWorkspace
+       -> active WorkspaceMembership
+  -> requirePermission
+       -> Role -> Permission policy (@supporthub/domain)
+  -> workspace-scoped module/service
+  -> Prisma
   -> PostgreSQL
 ```
 
-## Domain boundaries intentionally deferred
+The browser may request a workspace switch, but tenant context is updated only after the API verifies an active membership. Future business modules must consume the validated `request.auth.workspaceId` rather than trusting a free-form tenant ID in request data.
 
-Workspace, identity, organizations, projects, contacts, tickets, technical problems, knowledge and training are not modeled in Prompt 01. This is deliberate: infrastructure should not silently decide business rules.
+## Repository boundaries
 
-## Cross-cutting foundation
+- `apps/web`: routes, session-aware shell and feature UI (`auth`, `workspace`, `users`, `audit`, `clients`).
+- `apps/api`: Fastify composition plus modules (`auth`, `workspaces`, `users`, `audit`, `clients`, `health`).
+- `packages/domain`: pure RBAC policy (`Role`, `Permission`, mapping and checks).
+- `packages/db`: Prisma schema/client, migration and database lifecycle.
+- `packages/ui`: small reusable UI foundation.
+- `packages/config`: shared TypeScript/ESLint configuration.
 
-- strict TypeScript;
-- structured logging with request IDs;
-- stable HTTP error envelope;
-- explicit CORS;
-- security headers;
-- environment validation;
-- PostgreSQL readiness;
-- CI quality gates;
-- minimal design tokens and accessibility defaults.
+## Identity model
+
+```text
+User (global identity)
+  1
+  |
+  N
+WorkspaceMembership (role + status)
+  N
+  |
+  1
+Workspace (tenant boundary)
+
+User -> Session -> activeWorkspaceId
+Workspace -> WorkspaceInvitation
+Workspace/User -> AuditLog
+
+Workspace
+  -> Organization
+       -> Project
+       -> Contact -> optional Project
+```
+
+Client entities carry `workspaceId` directly. Project/Contact parent relationships are validated against the same active Workspace, and Contact-to-Project assignment must remain inside the Contact's Organization.
+
+## Security properties
+
+- password hashes use versioned `scrypt`;
+- session/invitation raw tokens are random and never persisted;
+- token hashes use SHA-256 because source tokens have high entropy;
+- session cookie is HttpOnly and Secure in production;
+- CORS is explicit with credentials;
+- mutating requests reject conflicting browser Origin;
+- login has an in-memory fixed-window limiter suitable for the current single-process MVP;
+- role is read from membership on later requests, so changes are not frozen inside tokens;
+- the final active administrator cannot be demoted/disabled;
+- tenant leakage is an explicit integration-test scenario;
+- audit data has read-only HTTP exposure.
+
+## Current client domain
+
+Block 3 introduces Organization, Project and Contact with pagination, search, ACTIVE/INACTIVE lifecycle, audit and tenant-leakage tests. User and Contact remain separate concepts.
+
+## Deferred domains
+
+Ticket, timeline/messages, attachments, TechnicalProblem, KnowledgeArticle, TrainingSession, SLA/dashboard/reporting, channel integrations, AI, portal and billing remain deferred.

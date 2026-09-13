@@ -14,6 +14,7 @@ const databaseClient = createDatabaseClient(config.DATABASE_URL);
 
 const app = await buildApp({
   config,
+  databaseClient,
   database: {
     check: () => checkDatabaseConnection(databaseClient),
   },
