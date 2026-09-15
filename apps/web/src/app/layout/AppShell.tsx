@@ -17,6 +17,7 @@ export function AppShell() {
   });
 
   if (!session.data) return null;
+  const canReadTickets = session.data.permissions.includes('tickets.read');
   const canReadClients = session.data.permissions.includes('clients.read');
   const canReadMembers = session.data.permissions.includes('members.read');
   const canReadAudit = session.data.permissions.includes('audit.read');
@@ -42,6 +43,7 @@ export function AppShell() {
       <div className="app-body">
         <aside className="sidebar" aria-label="Navegação principal">
           <NavLink to="/" end>Início</NavLink>
+          {canReadTickets ? <NavLink to="/tickets">Chamados</NavLink> : null}
           {canReadClients ? <NavLink to="/clients">Clientes</NavLink> : null}
           {canReadMembers || canReadAudit ? <p className="nav-section">Administração</p> : null}
           {canReadMembers ? <NavLink to="/admin/users">Usuários</NavLink> : null}

@@ -37,7 +37,7 @@ describe('SupportHub authenticated shell', () => {
     expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeTruthy();
   });
 
-  it('renders administration navigation for an authenticated administrator', async () => {
+  it('renders administration and operational navigation for an authenticated administrator', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((input: RequestInfo | URL) => {
@@ -62,6 +62,10 @@ describe('SupportHub authenticated shell', () => {
                 'clients.read',
                 'clients.write',
                 'clients.disable',
+                'tickets.read',
+                'tickets.create',
+                'tickets.update',
+                'tickets.assign',
               ],
             }),
           );
@@ -72,6 +76,7 @@ describe('SupportHub authenticated shell', () => {
 
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Ambiente autenticado do SupportHub' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Chamados' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Clientes' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Usuários' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Auditoria' })).toBeTruthy();
@@ -92,7 +97,7 @@ describe('SupportHub authenticated shell', () => {
               ],
               activeWorkspace: { id: 'w1', name: 'SupportHub Local', slug: 'supporthub-local' },
               role: 'ANALYST',
-              permissions: ['workspace.read', 'clients.read'],
+              permissions: ['workspace.read', 'clients.read', 'tickets.read'],
             }),
           );
         }
@@ -126,4 +131,91 @@ describe('SupportHub authenticated shell', () => {
     expect(screen.queryByRole('link', { name: 'Cadastrar cliente' })).toBeNull();
   });
 
+  it('renders the ticket queue for a workspace-scoped support user', async () => {
+    window.history.replaceState({}, '', '/tickets');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/auth/session')) {
+          return Promise.resolve(
+            jsonResponse({
+              user: { id: 'u3', name: 'Suporte Local', email: 'support@example.com' },
+              workspaces: [
+                { id: 'w1', name: 'SupportHub Local', slug: 'supporthub-local', role: 'SUPPORT' },
+              ],
+              activeWorkspace: { id: 'w1', name: 'SupportHub Local', slug: 'supporthub-local' },
+              role: 'SUPPORT',
+              permissions: [
+                'workspace.read',
+                'clients.read',
+                'clients.write',
+                'tickets.read',
+                'tickets.create',
+                'tickets.update',
+                'tickets.assign',
+              ],
+            }),
+          );
+        }
+        if (url.includes('/organizations')) {
+          return Promise.resolve(
+            jsonResponse({ items: [], pagination: { page: 1, pageSize: 100, total: 0, totalPages: 0 } }),
+          );
+        }
+        if (url.endsWith('/tickets/assignees')) {
+          return Promise.resolve(
+            jsonResponse({
+              items: [
+                {
+                  userId: 'u3',
+                  name: 'Suporte Local',
+                  email: 'support@example.com',
+                  role: 'SUPPORT',
+                },
+              ],
+            }),
+          );
+        }
+        if (url.includes('/tickets')) {
+          return Promise.resolve(
+            jsonResponse({
+              items: [
+                {
+                  id: 't1',
+                  workspaceId: 'w1',
+                  number: 42,
+                  organizationId: 'o1',
+                  projectId: null,
+                  contactId: null,
+                  createdByUserId: 'u3',
+                  assignedToUserId: 'u3',
+                  type: 'QUESTION',
+                  channel: 'PHONE',
+                  subject: 'Como cadastrar uma ferramenta?',
+                  description: 'Dúvida operacional.',
+                  priority: 'LOW',
+                  status: 'NEW',
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                  organization: { id: 'o1', name: 'Construtora Exemplo', status: 'ACTIVE' },
+                  project: null,
+                  contact: null,
+                  assignedTo: { id: 'u3', name: 'Suporte Local', email: 'support@example.com' },
+                  createdBy: { id: 'u3', name: 'Suporte Local' },
+                },
+              ],
+              pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ status: 'ok' }));
+      }),
+    );
+
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Chamados' })).toBeTruthy();
+    expect(await screen.findByText('#42 · Como cadastrar uma ferramenta?')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Novo chamado' })).toBeTruthy();
+  });
 });

@@ -57,3 +57,39 @@ test('administrator can create client context and edit a contact', async ({ page
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
 });
+
+test('administrator can create and classify a ticket', async ({ page }) => {
+  const suffix = Date.now().toString();
+  const clientName = `Cliente Ticket E2E ${suffix}`;
+  const subject = `Chamado E2E ${suffix}`;
+
+  await page.goto('/login');
+  await page.getByLabel('E-mail').fill(email);
+  await page.getByLabel('Senha').fill(password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+
+  await page.getByRole('link', { name: 'Clientes' }).click();
+  await page.getByRole('link', { name: 'Cadastrar cliente' }).click();
+  await page.getByLabel('Nome').fill(clientName);
+  await page.getByRole('button', { name: 'Cadastrar cliente' }).click();
+  await expect(page.getByRole('heading', { name: clientName })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Chamados' }).click();
+  await page.getByRole('link', { name: 'Novo chamado' }).click();
+  await page.getByLabel('Cliente *').selectOption({ label: clientName });
+  await page.getByLabel('Tipo *').selectOption('QUESTION');
+  await page.getByLabel('Origem/canal *').selectOption('PHONE');
+  await page.getByLabel('Assunto *').fill(subject);
+  await page.getByLabel('Descrição resumida *').fill('Dúvida operacional criada pelo smoke E2E do Bloco 4.');
+  await page.getByRole('button', { name: 'Criar chamado' }).click();
+
+  await expect(page.getByRole('heading', { name: subject })).toBeVisible();
+  await expect(page.getByLabel('Status')).toHaveValue('Novo');
+
+  await page.getByLabel('Prioridade').selectOption('MEDIUM');
+  await page.getByRole('button', { name: 'Salvar classificação' }).click();
+  await expect(page.getByLabel('Prioridade')).toHaveValue('MEDIUM');
+
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
+});
