@@ -12,6 +12,10 @@ export const PERMISSIONS = [
   'clients.read',
   'clients.write',
   'clients.disable',
+  'tickets.read',
+  'tickets.create',
+  'tickets.update',
+  'tickets.assign',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -23,9 +27,21 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'clients.read',
     'clients.write',
     'clients.disable',
+    'tickets.read',
+    'tickets.create',
+    'tickets.update',
+    'tickets.assign',
   ],
-  SUPPORT: ['workspace.read', 'clients.read', 'clients.write'],
-  ANALYST: ['workspace.read', 'clients.read'],
+  SUPPORT: [
+    'workspace.read',
+    'clients.read',
+    'clients.write',
+    'tickets.read',
+    'tickets.create',
+    'tickets.update',
+    'tickets.assign',
+  ],
+  ANALYST: ['workspace.read', 'clients.read', 'tickets.read'],
 };
 
 export function isRole(value: string): value is Role {

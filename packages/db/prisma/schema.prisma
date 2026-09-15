@@ -31,6 +31,43 @@ enum ClientEntityStatus {
   INACTIVE
 }
 
+enum TicketType {
+  QUESTION
+  PROCEDURE
+  ERROR
+  INCIDENT
+  REQUEST
+  IMPROVEMENT
+  TRAINING
+  RETRAINING
+}
+
+enum TicketPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TicketChannel {
+  WHATSAPP_GROUP
+  WHATSAPP_DIRECT
+  PHONE
+  EMAIL
+  TRAINING
+  OTHER
+}
+
+enum TicketStatus {
+  NEW
+  TRIAGE
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  ESCALATED
+  RESOLVED
+  CLOSED
+}
+
 model User {
   id           String     @id @default(uuid())
   name         String
@@ -45,6 +82,8 @@ model User {
   sessions          Session[]
   invitationsSent   WorkspaceInvitation[] @relation("InvitationInviter")
   auditLogs         AuditLog[]             @relation("AuditActor")
+  ticketsCreated    Ticket[]               @relation("TicketCreator")
+  ticketsAssigned   Ticket[]               @relation("TicketAssignee")
 
   @@index([status])
 }
@@ -63,6 +102,8 @@ model Workspace {
   organizations     Organization[]
   projects          Project[]
   contacts          Contact[]
+  tickets           Ticket[]
+  ticketCounter     WorkspaceTicketCounter?
 }
 
 model WorkspaceMembership {
@@ -156,6 +197,7 @@ model Organization {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   projects  Project[]
   contacts  Contact[]
+  tickets   Ticket[]
 
   @@index([workspaceId, status])
   @@index([workspaceId, name])
@@ -175,6 +217,7 @@ model Project {
   workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   contacts     Contact[]
+  tickets      Ticket[]
 
   @@index([workspaceId, organizationId])
   @@index([organizationId, status])
@@ -198,10 +241,54 @@ model Contact {
   workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   project      Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  tickets      Ticket[]
 
   @@index([workspaceId, organizationId])
   @@index([workspaceId, projectId])
   @@index([workspaceId, status])
   @@index([workspaceId, name])
   @@index([workspaceId, email])
+}
+
+
+model WorkspaceTicketCounter {
+  workspaceId String @id
+  lastNumber  Int    @default(0)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+}
+
+model Ticket {
+  id               String         @id @default(uuid())
+  workspaceId      String
+  number           Int
+  organizationId   String
+  projectId        String?
+  contactId        String?
+  createdByUserId  String
+  assignedToUserId String?
+  type             TicketType
+  channel          TicketChannel
+  subject          String
+  description      String
+  priority         TicketPriority?
+  status           TicketStatus   @default(NEW)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  project      Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  contact      Contact?     @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation("TicketCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  assignedTo   User?        @relation("TicketAssignee", fields: [assignedToUserId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, number])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, organizationId, createdAt])
+  @@index([workspaceId, projectId, createdAt])
+  @@index([workspaceId, contactId, createdAt])
+  @@index([workspaceId, assignedToUserId, status])
+  @@index([workspaceId, priority, createdAt])
+  @@index([workspaceId, type, createdAt])
 }

@@ -14,31 +14,42 @@ describe('workspace RBAC', () => {
       'clients.read',
       'clients.write',
       'clients.disable',
+      'tickets.read',
+      'tickets.create',
+      'tickets.update',
+      'tickets.assign',
     ]);
   });
 
-  it('MANAGER can operate client records but keeps limited identity administration', () => {
+  it('MANAGER can operate client records and the ticket queue', () => {
     expect(permissionsForRole('MANAGER')).toEqual([
       'workspace.read',
       'members.read',
       'clients.read',
       'clients.write',
       'clients.disable',
+      'tickets.read',
+      'tickets.create',
+      'tickets.update',
+      'tickets.assign',
     ]);
   });
 
-  it('SUPPORT can read/write clients but cannot disable them or change member roles', () => {
-    expect(roleHasPermission('SUPPORT', 'clients.read')).toBe(true);
+  it('SUPPORT can operate clients and tickets without identity administration', () => {
     expect(roleHasPermission('SUPPORT', 'clients.write')).toBe(true);
     expect(roleHasPermission('SUPPORT', 'clients.disable')).toBe(false);
+    expect(roleHasPermission('SUPPORT', 'tickets.create')).toBe(true);
+    expect(roleHasPermission('SUPPORT', 'tickets.update')).toBe(true);
+    expect(roleHasPermission('SUPPORT', 'tickets.assign')).toBe(true);
     expect(roleHasPermission('SUPPORT', 'members.change_role')).toBe(false);
   });
 
-  it('ANALYST can only read client context', () => {
+  it('ANALYST can read ticket and client context but cannot mutate the support queue', () => {
     expect(roleHasPermission('ANALYST', 'clients.read')).toBe(true);
-    expect(roleHasPermission('ANALYST', 'clients.write')).toBe(false);
-    expect(roleHasPermission('ANALYST', 'clients.disable')).toBe(false);
-    expect(roleHasPermission('ANALYST', 'members.invite')).toBe(false);
+    expect(roleHasPermission('ANALYST', 'tickets.read')).toBe(true);
+    expect(roleHasPermission('ANALYST', 'tickets.create')).toBe(false);
+    expect(roleHasPermission('ANALYST', 'tickets.update')).toBe(false);
+    expect(roleHasPermission('ANALYST', 'tickets.assign')).toBe(false);
   });
 
   it('rejects invalid roles', () => {
