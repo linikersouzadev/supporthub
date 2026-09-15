@@ -1,6 +1,6 @@
 # SupportHub
 
-SupportHub is a modular-monolith support operations platform. Blocks 1–2 established the technical foundation, Workspace tenancy, authentication, opaque sessions, RBAC, internal users, invitations and audit. **Block 3 adds the client context that future tickets will reference: Organizations, Projects and Contacts.**
+SupportHub is a modular-monolith support operations platform. Blocks 1–3 established the technical foundation, identity/Workspace security and client context. **Block 4 introduces the first operational Ticket core: creation, workspace-scoped numbering, queue/search/filtering, classification, assignment and basic detail.**
 
 ## Current scope
 
@@ -14,11 +14,14 @@ SupportHub is a modular-monolith support operations platform. Blocks 1–2 estab
 - active Workspace selected and validated server-side;
 - server-side RBAC (`ADMIN`, `MANAGER`, `SUPPORT`, `ANALYST`);
 - client-domain pagination, search, active/inactive lifecycle and audit events;
-- explicit Workspace isolation on every client query/mutation;
-- cross-tenant and cross-organization integration tests;
+- `Ticket` with UUID identity plus sequential human number per Workspace;
+- ticket type/channel, subject, initial description, optional priority and assignee, initial `NEW` status;
+- ticket queue search/filter/pagination, creation and basic detail/classification UI;
+- explicit Workspace isolation on client and ticket queries/mutations;
+- cross-tenant, RBAC and relationship-integrity integration tests;
 - `/health` and `/ready` remain intact.
 
-Still intentionally out of scope: tickets, timeline/messages, attachments, technical problems, knowledge, training, SLA/dashboard/reporting, WhatsApp/e-mail integration, AI, external client portal and billing.
+Still intentionally out of scope: ticket messages/notes/timeline, status-transition workflow, attachments, technical problems, knowledge, training sessions, SLA/dashboard/reporting, WhatsApp/e-mail integration, AI, external client portal and billing.
 
 ## Prerequisites
 
@@ -36,7 +39,7 @@ pnpm db:generate
 pnpm db:migrate:dev
 ```
 
-When Prisma asks for a migration name on a fresh working copy, use a descriptive name such as `add_client_entities`. Existing repositories should apply the committed migration normally.
+When Prisma asks for a migration name on a fresh working copy, use a descriptive name such as `add_ticket_core`. Existing repositories should apply the committed migration normally.
 
 Create the first Workspace + Administrator when needed:
 
@@ -58,6 +61,7 @@ Defaults:
 - Readiness: `http://localhost:3333/ready`
 - Login: `http://localhost:5173/login`
 - Clients: `http://localhost:5173/clients`
+- Tickets: `http://localhost:5173/tickets`
 
 ## Client hierarchy
 
@@ -114,7 +118,7 @@ A protected workspace request validates:
 
 Client endpoints never accept a body `workspaceId` as tenant authority. IDs from another Workspace return not-found behavior rather than revealing that the resource exists elsewhere.
 
-Changing Workspace through `POST /auth/select-workspace` invalidates frontend queries under the shared `workspace-scoped` query key, including Organizations, Projects and Contacts.
+Changing Workspace through `POST /auth/select-workspace` invalidates frontend queries under the shared `workspace-scoped` query key, including Organizations, Projects, Contacts and Tickets.
 
 ## Roles and permissions
 
@@ -130,6 +134,10 @@ Changing Workspace through `POST /auth/select-workspace` invalidates frontend qu
 | clients.read | yes | yes | yes | yes |
 | clients.write | yes | yes | yes | no |
 | clients.disable | yes | yes | no | no |
+| tickets.read | yes | yes | yes | yes |
+| tickets.create | yes | yes | yes | no |
+| tickets.update | yes | yes | yes | no |
+| tickets.assign | yes | yes | yes | no |
 
 Frontend permission checks alter UX only. Fastify guards remain authoritative.
 
@@ -160,6 +168,34 @@ POST  /contacts/:contactId/enable
 
 Lists are paginated. Organization search covers name; Project search covers name/code; Contact search covers name/e-mail/phone. No external search engine is introduced.
 
+## Ticket core
+
+Ticket creation requires a valid ACTIVE Organization and optionally accepts Project/Contact references from the same Workspace and Organization. Priority and assignee may be left empty at opening so triage remains low-friction.
+
+Human numbering is scoped to the Workspace through `WorkspaceTicketCounter`; UUIDs remain the internal/API identity. This means Workspace A and Workspace B can both legitimately have a ticket `#1`.
+
+```text
+GET   /tickets
+GET   /tickets/assignees
+POST  /tickets
+GET   /tickets/:ticketId
+PATCH /tickets/:ticketId
+POST  /tickets/:ticketId/assign
+```
+
+The list supports bounded pagination and filters for client context, type, priority, channel, status and assignee. Search accepts human number (`#42`/`42`), subject, client, project and contact text.
+
+Status is always `NEW` on creation in Block 4. The baseline status enum exists so the next state-machine block can add validated transitions and immutable `TicketEvent` timeline without another conceptual rewrite. No status mutation endpoint exists yet.
+
+Audit actions introduced here:
+
+```text
+TICKET_CREATED
+TICKET_UPDATED
+TICKET_PRIORITY_CHANGED
+TICKET_ASSIGNEE_CHANGED
+```
+
 ## Audit events added by Block 3
 
 ```text
@@ -177,7 +213,7 @@ CONTACT_DISABLED
 CONTACT_ENABLED
 ```
 
-The existing `AuditLog` remains append-only over HTTP. Client mutations and their audit entries are written transactionally.
+The existing `AuditLog` remains append-only over HTTP. Client and Ticket mutations covered by this block write their audit entries transactionally.
 
 ## Test database safety
 
@@ -220,7 +256,7 @@ Then run:
 pnpm dev
 ```
 
-and verify `/health`, `/ready`, login/session and the Clients UI in the browser.
+and verify `/health`, `/ready`, login/session, Clients and Tickets in the browser.
 
 For E2E, build/bootstrap first and provide the local administrator credentials through environment variables:
 
@@ -230,7 +266,7 @@ $env:E2E_ADMIN_PASSWORD="your-local-password"
 pnpm test:e2e
 ```
 
-The Playwright flow covers authentication/session plus creating an Organization, Project and Contact and editing the Contact.
+The Playwright flow covers authentication/session, client context, and a basic ticket creation/classification flow.
 
 ## Architecture
 
@@ -243,6 +279,7 @@ apps/
       users/
       audit/
       clients/
+      tickets/
       health/
   web/
     src/features/
@@ -251,6 +288,7 @@ apps/
       users/
       audit/
       clients/
+      tickets/
       home/
 
 packages/
@@ -276,10 +314,14 @@ Check parent status. An inactive Organization blocks new Projects and Contacts. 
 
 `TEST_DATABASE_URL` is missing from the process. Configure a dedicated test database and apply migrations before running `pnpm test`.
 
-### Browser retains old client data after switching Workspace
+### Browser retains old workspace data after switching Workspace
 
-The Workspace selector must invalidate the `workspace-scoped` TanStack Query tree. Do not create client queries outside that key prefix.
+The Workspace selector must invalidate the `workspace-scoped` TanStack Query tree. Client and Ticket queries stay under that prefix.
+
+### Ticket creation rejects a relation
+
+Confirm the Organization is active and that selected Project/Contact belong to the same Workspace and Organization. A project-specific Contact cannot be combined with another Project.
 
 ## Next block
 
-**Block 4 — Ticket core** may now use real `organizationId`, `projectId` and `contactId` references. It should introduce ticket creation/listing/classification/assignment/status basics without reimplementing client identity or tenant isolation.
+**Block 5 — Ticket detail, timeline and conversation** should add `TicketEvent`, public responses/internal notes, validated status transitions, resolution/reopen history and the operational timeline. Attachments can follow immediately after that core conversation slice.

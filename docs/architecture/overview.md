@@ -26,8 +26,8 @@ The browser may request a workspace switch, but tenant context is updated only a
 
 ## Repository boundaries
 
-- `apps/web`: routes, session-aware shell and feature UI (`auth`, `workspace`, `users`, `audit`, `clients`).
-- `apps/api`: Fastify composition plus modules (`auth`, `workspaces`, `users`, `audit`, `clients`, `health`).
+- `apps/web`: routes, session-aware shell and feature UI (`auth`, `workspace`, `users`, `audit`, `clients`, `tickets`).
+- `apps/api`: Fastify composition plus modules (`auth`, `workspaces`, `users`, `audit`, `clients`, `tickets`, `health`).
 - `packages/domain`: pure RBAC policy (`Role`, `Permission`, mapping and checks).
 - `packages/db`: Prisma schema/client, migration and database lifecycle.
 - `packages/ui`: small reusable UI foundation.
@@ -54,6 +54,9 @@ Workspace
   -> Organization
        -> Project
        -> Contact -> optional Project
+       -> Ticket -> optional Project / Contact
+
+Workspace -> WorkspaceTicketCounter -> sequential human Ticket number
 ```
 
 Client entities carry `workspaceId` directly. Project/Contact parent relationships are validated against the same active Workspace, and Contact-to-Project assignment must remain inside the Contact's Organization.
@@ -76,6 +79,10 @@ Client entities carry `workspaceId` directly. Project/Contact parent relationshi
 
 Block 3 introduces Organization, Project and Contact with pagination, search, ACTIVE/INACTIVE lifecycle, audit and tenant-leakage tests. User and Contact remain separate concepts.
 
+## Current ticket core
+
+Block 4 adds workspace-scoped Ticket creation, numbering, queue/search/filtering, classification and assignment. UUID remains the API identity while `Ticket.number` is allocated transactionally per Workspace. New tickets validate active client context and always start at `NEW`.
+
 ## Deferred domains
 
-Ticket, timeline/messages, attachments, TechnicalProblem, KnowledgeArticle, TrainingSession, SLA/dashboard/reporting, channel integrations, AI, portal and billing remain deferred.
+Ticket timeline/messages, validated status transitions, attachments, TechnicalProblem, KnowledgeArticle, TrainingSession, SLA/dashboard/reporting, channel integrations, AI, portal and billing remain deferred.
