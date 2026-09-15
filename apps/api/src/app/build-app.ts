@@ -6,6 +6,7 @@ import type { AppConfig } from '../config/env.js';
 import { registerAuditRoutes } from '../modules/audit/audit.routes.js';
 import { registerAuthRoutes } from '../modules/auth/auth.routes.js';
 import { registerClientRoutes } from '../modules/clients/client.routes.js';
+import { registerTicketRoutes } from '../modules/tickets/ticket.routes.js';
 import { createAuthGuards } from '../modules/auth/guards.js';
 import { registerHealthRoutes, type DatabaseReadiness } from '../modules/health/health.routes.js';
 import { registerUserRoutes } from '../modules/users/user.routes.js';
@@ -75,6 +76,7 @@ export async function buildApp({
     await registerUserRoutes(app, { db: databaseClient, config, guards });
     await registerAuditRoutes(app, { db: databaseClient, guards });
     await registerClientRoutes(app, { db: databaseClient, guards });
+    await registerTicketRoutes(app, { db: databaseClient, guards });
   }
 
   return app;
