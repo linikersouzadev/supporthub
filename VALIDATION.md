@@ -42,3 +42,32 @@ Execute o roteiro [Validação do Bloco 5 no Windows](docs/implementation/block-
 O CI contém os gates com PostgreSQL 17 e Chromium; nenhum resultado remoto de CI é alegado nesta entrega. Registre aqui os resultados reais do seu ambiente antes do commit de documentação.
 
 Aplicação e seleção dos quatro commits: [Guia de entrega](docs/implementation/block-05-delivery.md).
+
+## Atualização — execução no Windows em 2026-09-22
+
+Fonte: saída do PowerShell enviada pelo usuário em `Texto colado(1).txt`, após os quatro commits do Bloco 5, com HEAD informado `ac00a18`. Esta execução complementa o registro do ambiente de implementação de 17/09; os resultados abaixo foram observados na máquina do usuário.
+
+| Verificação | Resultado observado |
+| --- | --- |
+| PostgreSQL do Compose | Healthy. |
+| Instalação com lockfile congelado e build dos pacotes | Passaram. |
+| Deploy em `supporthub_test` | As cinco migrations foram aplicadas; o segundo deploy não encontrou pendências. |
+| Lint e typecheck | Passaram; typecheck com 8 tarefas bem-sucedidas. |
+| Domínio | 10 testes passaram. |
+| Banco | 2 testes passaram, incluindo a migração de chamados legados com dados. |
+| API | 33 testes passaram, incluindo os 13 de conversa e as integrações dos blocos anteriores. |
+| Interface | 14 testes passaram. |
+| Build | Passou, com aviso de tamanho do bundle. |
+| Secret scan | Passou. |
+| Preparação E2E e instalação do Chromium | Concluídas. O download se recuperou da primeira tentativa com timeout. |
+| Playwright | 2 cenários passaram e 3 falharam na localização de controles. |
+
+**59 testes de unidade, componente e integração passaram**, com as integrações executadas em PostgreSQL. Isso encerra a pendência de execução dessas suítes descrita no registro de 17/09, para a base testada pelo usuário.
+
+Os dois cenários de conversa pararam em `getByLabel('Prioridade', { exact: true })`. No markup atual, o `select` fica dentro do `label`, e a busca pelo texto completo do rótulo também considera o texto das opções. A correção usa o papel `combobox` e seu nome acessível exato para prioridade e responsável.
+
+O cenário de clientes encontrou dois botões para a busca parcial `Adicionar`. A correção delimita as regiões de empreendimentos e contatos e usa nomes exatos. A verificação do empreendimento procura a célula da tabela; a edição do contato localiza a linha pelo campo rotulado, pois o nome deixa de ser texto da célula durante a edição.
+
+A correção preserva os cinco cenários, suas verificações de persistência e a verificação de autorização 403. Não há aumento de timeout, skip ou mudança de regra do produto. Lint dos arquivos E2E, typecheck da interface e descoberta dos cinco cenários passaram após a alteração. A execução desses cenários corrigidos no navegador permanece pendente: a tentativa de instalar o navegador no ambiente de implementação recebeu um arquivo inválido para extração.
+
+Pendências atuais: repetir os cinco E2E após a correção, teste manual do fluxo, auditoria de dependências e resultado do CI. Nenhum desses itens é considerado aprovado por este registro.

@@ -37,22 +37,30 @@ test('administrator can create client context and edit a contact', async ({ page
   await page.getByRole('button', { name: 'Cadastrar cliente' }).click();
   await expect(page.getByRole('heading', { name: clientName })).toBeVisible();
 
-  await page.getByLabel('Nome do empreendimento').fill(projectName);
-  await page.getByRole('button', { name: 'Adicionar' }).click();
-  await expect(page.getByText(projectName, { exact: true })).toBeVisible();
+  const projectsSection = page.getByRole('region', { name: 'Empreendimentos', exact: true });
+  await projectsSection.getByLabel('Nome do empreendimento').fill(projectName);
+  await projectsSection.getByRole('button', { name: 'Adicionar', exact: true }).click();
+  await expect(projectsSection.getByRole('cell', { name: projectName, exact: true })).toBeVisible();
 
-  const contactForm = page.locator('form.client-grid-form');
+  const contactsSection = page.getByRole('region', { name: 'Contatos', exact: true });
+  const contactForm = contactsSection.locator('form.client-grid-form');
   await contactForm.getByLabel('Nome').fill(contactName);
   await contactForm.getByLabel('Cargo/Função').fill('Almoxarife');
   await contactForm.getByLabel('Empreendimento').selectOption({ label: projectName });
   await contactForm.getByRole('button', { name: 'Adicionar contato' }).click();
-  await expect(page.getByText(contactName, { exact: true })).toBeVisible();
+  await expect(contactsSection.getByRole('cell', { name: contactName, exact: true })).toBeVisible();
 
-  const contactRow = page.locator('tr').filter({ hasText: contactName });
-  await contactRow.getByRole('button', { name: 'Editar' }).click();
-  await contactRow.getByLabel(`Função de ${contactName}`).fill('Responsável pelo estoque');
-  await contactRow.getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.getByText('Responsável pelo estoque', { exact: true })).toBeVisible();
+  const contactRow = contactsSection.getByRole('row').filter({
+    has: page.getByRole('cell', { name: contactName, exact: true }),
+  });
+  await contactRow.getByRole('button', { name: 'Editar', exact: true }).click();
+  // Editing replaces the name cell with an input, so locate that state by its labelled field.
+  const editingRow = contactsSection.getByRole('row').filter({
+    has: page.getByRole('textbox', { name: `Nome de ${contactName}`, exact: true }),
+  });
+  await editingRow.getByLabel(`Função de ${contactName}`, { exact: true }).fill('Responsável pelo estoque');
+  await editingRow.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(contactRow.getByRole('cell', { name: 'Responsável pelo estoque', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();

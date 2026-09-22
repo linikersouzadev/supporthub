@@ -28,9 +28,9 @@ async function createTicket(page: Page, suffix: string) {
   await page
     .getByLabel('Descrição resumida *')
     .fill('Cliente relata dificuldade reproduzível na operação.');
-  await page.getByLabel('Prioridade', { exact: true }).selectOption('HIGH');
+  await page.getByRole('combobox', { name: 'Prioridade', exact: true }).selectOption('HIGH');
   await page
-    .getByLabel('Responsável', { exact: true })
+    .getByRole('combobox', { name: 'Responsável', exact: true })
     .selectOption({ label: 'Administrador E2E' });
   await page.getByRole('button', { name: 'Criar chamado' }).click();
   await expect(page.getByRole('heading', { name: subject })).toBeVisible();
