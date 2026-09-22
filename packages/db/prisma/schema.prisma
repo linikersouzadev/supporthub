@@ -68,6 +68,34 @@ enum TicketStatus {
   CLOSED
 }
 
+enum TicketMessageKind {
+  PUBLIC_REPLY
+  INTERNAL_NOTE
+  CUSTOMER_MESSAGE
+}
+
+enum TicketResolutionCause {
+  PROCEDURE
+  CONFIGURATION
+  PRODUCT_DEFECT
+  EXTERNAL_DEPENDENCY
+  TRAINING
+  UNDETERMINED
+}
+
+enum TicketEventType {
+  TICKET_CREATED
+  TICKET_UPDATED
+  TICKET_PRIORITY_CHANGED
+  TICKET_ASSIGNEE_CHANGED
+  MESSAGE_CREATED
+  TICKET_STATUS_CHANGED
+  TICKET_RESOLVED
+  TICKET_CLOSED
+  TICKET_REOPENED
+  TICKET_HISTORY_INITIALIZED
+}
+
 model User {
   id           String     @id @default(uuid())
   name         String
@@ -84,6 +112,8 @@ model User {
   auditLogs         AuditLog[]             @relation("AuditActor")
   ticketsCreated    Ticket[]               @relation("TicketCreator")
   ticketsAssigned   Ticket[]               @relation("TicketAssignee")
+  ticketMessages    TicketMessage[]        @relation("MessageRecorder")
+  ticketEvents      TicketEvent[]          @relation("EventActor")
 
   @@index([status])
 }
@@ -104,6 +134,8 @@ model Workspace {
   contacts          Contact[]
   tickets           Ticket[]
   ticketCounter     WorkspaceTicketCounter?
+  ticketMessages    TicketMessage[]
+  ticketEvents      TicketEvent[]
 }
 
 model WorkspaceMembership {
@@ -242,7 +274,9 @@ model Contact {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   project      Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
   tickets      Ticket[]
+  messages     TicketMessage[]
 
+  @@unique([workspaceId, id])
   @@index([workspaceId, organizationId])
   @@index([workspaceId, projectId])
   @@index([workspaceId, status])
@@ -273,6 +307,15 @@ model Ticket {
   description      String
   priority         TicketPriority?
   status           TicketStatus   @default(NEW)
+  version          Int            @default(0)
+  timelineSequence Int            @default(0)
+  firstResponseAt  DateTime? @db.Timestamptz(3)
+  resolvedAt       DateTime? @db.Timestamptz(3)
+  closedAt         DateTime? @db.Timestamptz(3)
+  lastReopenedAt   DateTime? @db.Timestamptz(3)
+  reopenCount      Int            @default(0)
+  resolutionSummary String?
+  resolutionCause  TicketResolutionCause?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -282,7 +325,10 @@ model Ticket {
   contact      Contact?     @relation(fields: [contactId], references: [id], onDelete: Restrict)
   createdBy    User         @relation("TicketCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
   assignedTo   User?        @relation("TicketAssignee", fields: [assignedToUserId], references: [id], onDelete: Restrict)
+  messages     TicketMessage[]
+  events       TicketEvent[]
 
+  @@unique([workspaceId, id])
   @@unique([workspaceId, number])
   @@index([workspaceId, status, createdAt])
   @@index([workspaceId, organizationId, createdAt])
@@ -291,4 +337,52 @@ model Ticket {
   @@index([workspaceId, assignedToUserId, status])
   @@index([workspaceId, priority, createdAt])
   @@index([workspaceId, type, createdAt])
+}
+
+model TicketMessage {
+  id               String            @id @default(uuid())
+  workspaceId      String
+  ticketId         String
+  kind             TicketMessageKind
+  content          String
+  recordedByUserId String
+  recordedByName   String
+  contactId        String?
+  contactName      String?
+  clientMessageId  String
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  ticket     Ticket    @relation(fields: [workspaceId, ticketId], references: [workspaceId, id], onDelete: Restrict)
+  recordedBy User      @relation("MessageRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  contact    Contact?  @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Restrict)
+  event      TicketEvent?
+
+  @@unique([workspaceId, ticketId, id])
+  @@unique([workspaceId, ticketId, clientMessageId])
+  @@index([workspaceId, ticketId, kind, createdAt])
+}
+
+model TicketEvent {
+  id               String          @id @default(uuid())
+  workspaceId      String
+  ticketId         String
+  sequence         Int
+  type             TicketEventType
+  actorUserId      String?
+  actorName        String?
+  occurredAt       DateTime        @default(now()) @db.Timestamptz(3)
+  recordedAt       DateTime        @default(now()) @db.Timestamptz(3)
+  payload          Json
+  messageId        String?
+  sourceAuditLogId  String?         @unique
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  ticket    Ticket         @relation(fields: [workspaceId, ticketId], references: [workspaceId, id], onDelete: Restrict)
+  actor     User?          @relation("EventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  message   TicketMessage? @relation(fields: [workspaceId, ticketId, messageId], references: [workspaceId, ticketId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, ticketId, sequence])
+  @@unique([workspaceId, ticketId, messageId])
+  @@index([workspaceId, ticketId, occurredAt])
 }

@@ -1,10 +1,11 @@
-import { createDatabaseClient, disconnectDatabase } from '@supporthub/db';
+import { assertTestDatabaseUrl, createDatabaseClient, disconnectDatabase } from '@supporthub/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../app/build-app.js';
 import type { AppConfig } from '../../config/env.js';
 import { hashPassword } from '../auth/password.service.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+if (testDatabaseUrl) assertTestDatabaseUrl(testDatabaseUrl);
 const describeIntegration = testDatabaseUrl ? describe : describe.skip;
 
 describeIntegration('Prompt 04 ticket core', () => {
@@ -118,6 +119,8 @@ describeIntegration('Prompt 04 ticket core', () => {
     if (app) await app.close();
     const workspaceIds = [workspaceA, workspaceB].filter(Boolean);
     const userIds = [adminAId, adminBId, managerId, supportId, analystId].filter(Boolean);
+    await db.ticketEvent.deleteMany({ where: { workspaceId: { in: workspaceIds } } });
+    await db.ticketMessage.deleteMany({ where: { workspaceId: { in: workspaceIds } } });
     await db.ticket.deleteMany({ where: { workspaceId: { in: workspaceIds } } });
     await db.workspaceTicketCounter.deleteMany({ where: { workspaceId: { in: workspaceIds } } });
     await db.auditLog.deleteMany({ where: { OR: [{ workspaceId: { in: workspaceIds } }, { actorUserId: { in: userIds } }] } });

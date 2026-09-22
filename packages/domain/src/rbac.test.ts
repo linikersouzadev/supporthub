@@ -18,6 +18,16 @@ describe('workspace RBAC', () => {
       'tickets.create',
       'tickets.update',
       'tickets.assign',
+      'tickets.notes.read',
+      'tickets.messages.create',
+      'tickets.notes.create',
+      'tickets.customer_messages.create',
+      'tickets.transition',
+      'tickets.resolve',
+      'tickets.close',
+      'tickets.reopen',
+      'tickets.reopen_closed',
+      'tickets.recover_escalated',
     ]);
   });
 
@@ -32,6 +42,16 @@ describe('workspace RBAC', () => {
       'tickets.create',
       'tickets.update',
       'tickets.assign',
+      'tickets.notes.read',
+      'tickets.messages.create',
+      'tickets.notes.create',
+      'tickets.customer_messages.create',
+      'tickets.transition',
+      'tickets.resolve',
+      'tickets.close',
+      'tickets.reopen',
+      'tickets.reopen_closed',
+      'tickets.recover_escalated',
     ]);
   });
 
