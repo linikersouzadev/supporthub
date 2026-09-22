@@ -12,20 +12,9 @@ export type TicketType =
   | 'RETRAINING';
 export type TicketPriority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 export type TicketChannel =
-  | 'WHATSAPP_GROUP'
-  | 'WHATSAPP_DIRECT'
-  | 'PHONE'
-  | 'EMAIL'
-  | 'TRAINING'
-  | 'OTHER';
+  'WHATSAPP_GROUP' | 'WHATSAPP_DIRECT' | 'PHONE' | 'EMAIL' | 'TRAINING' | 'OTHER';
 export type TicketStatus =
-  | 'NEW'
-  | 'TRIAGE'
-  | 'IN_PROGRESS'
-  | 'WAITING_CUSTOMER'
-  | 'ESCALATED'
-  | 'RESOLVED'
-  | 'CLOSED';
+  'NEW' | 'TRIAGE' | 'IN_PROGRESS' | 'WAITING_CUSTOMER' | 'ESCALATED' | 'RESOLVED' | 'CLOSED';
 
 export interface Ticket {
   id: string;
@@ -44,6 +33,14 @@ export interface Ticket {
   status: TicketStatus;
   createdAt: string;
   updatedAt: string;
+  version: number;
+  firstResponseAt: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  lastReopenedAt: string | null;
+  reopenCount: number;
+  resolutionSummary: string | null;
+  resolutionCause: string | null;
   organization: { id: string; name: string; status: 'ACTIVE' | 'INACTIVE' };
   project: { id: string; name: string; code: string | null; status: 'ACTIVE' | 'INACTIVE' } | null;
   contact: {
@@ -126,29 +123,33 @@ export function listTickets(
     pageSize?: number;
   } = {},
   signal?: AbortSignal,
+  workspaceId?: string,
 ) {
-  return apiRequest<{ items: Ticket[]; pagination: Pagination }>(
-    `/tickets${queryString(params)}`,
-    { signal },
-  );
+  return apiRequest<{ items: Ticket[]; pagination: Pagination }>(`/tickets${queryString(params)}`, {
+    signal,
+    workspaceId,
+  });
 }
 
-export function getTicket(ticketId: string, signal?: AbortSignal) {
-  return apiRequest<Ticket>(`/tickets/${ticketId}`, { signal });
+export function getTicket(ticketId: string, signal?: AbortSignal, workspaceId?: string) {
+  return apiRequest<Ticket>(`/tickets/${ticketId}`, { signal, workspaceId });
 }
 
-export function createTicket(input: {
-  organizationId: string;
-  projectId: string | null;
-  contactId: string | null;
-  type: TicketType;
-  channel: TicketChannel;
-  subject: string;
-  description: string;
-  priority: TicketPriority | null;
-  assignedToUserId: string | null;
-}) {
-  return apiRequest<Ticket>('/tickets', { method: 'POST', body: input });
+export function createTicket(
+  input: {
+    organizationId: string;
+    projectId: string | null;
+    contactId: string | null;
+    type: TicketType;
+    channel: TicketChannel;
+    subject: string;
+    description: string;
+    priority: TicketPriority | null;
+    assignedToUserId: string | null;
+  },
+  workspaceId?: string,
+) {
+  return apiRequest<Ticket>('/tickets', { method: 'POST', body: input, workspaceId });
 }
 
 export function updateTicket(
@@ -159,17 +160,19 @@ export function updateTicket(
     channel?: TicketChannel;
     priority?: TicketPriority | null;
   },
+  workspaceId?: string,
 ) {
-  return apiRequest<Ticket>(`/tickets/${ticketId}`, { method: 'PATCH', body: input });
+  return apiRequest<Ticket>(`/tickets/${ticketId}`, { method: 'PATCH', body: input, workspaceId });
 }
 
-export function assignTicket(ticketId: string, userId: string | null) {
+export function assignTicket(ticketId: string, userId: string | null, workspaceId?: string) {
   return apiRequest<Ticket>(`/tickets/${ticketId}/assign`, {
     method: 'POST',
     body: { userId },
+    workspaceId,
   });
 }
 
-export function listTicketAssignees(signal?: AbortSignal) {
-  return apiRequest<{ items: TicketAssignee[] }>('/tickets/assignees', { signal });
+export function listTicketAssignees(signal?: AbortSignal, workspaceId?: string) {
+  return apiRequest<{ items: TicketAssignee[] }>('/tickets/assignees', { signal, workspaceId });
 }

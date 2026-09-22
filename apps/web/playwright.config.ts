@@ -1,4 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { assertTestDatabaseUrl } from '@supporthub/db';
+
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+if (!testDatabaseUrl) throw new Error('Defina TEST_DATABASE_URL para executar o Playwright.');
+assertTestDatabaseUrl(testDatabaseUrl);
 
 export default defineConfig({
   testDir: './e2e',
@@ -20,9 +25,15 @@ export default defineConfig({
     {
       command: 'pnpm --filter @supporthub/api start',
       url: 'http://localhost:3333/health',
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 30_000,
       env: {
+        DATABASE_URL: testDatabaseUrl,
+        TEST_DATABASE_URL: testDatabaseUrl,
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '3333',
+        LOGIN_RATE_LIMIT_MAX: '100',
         WEB_ORIGIN: 'http://localhost:4173',
         APP_URL: 'http://localhost:4173',
       },
@@ -30,7 +41,7 @@ export default defineConfig({
     {
       command: 'pnpm --filter @supporthub/web preview --host 127.0.0.1 --port 4173',
       url: 'http://localhost:4173',
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 30_000,
     },
   ],

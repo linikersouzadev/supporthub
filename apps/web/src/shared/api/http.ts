@@ -20,10 +20,12 @@ export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal | undefined;
+  workspaceId?: string | undefined;
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
+  if (options.workspaceId) headers.set('x-workspace-id', options.workspaceId);
   const init: RequestInit = {
     method: options.method ?? 'GET',
     headers,

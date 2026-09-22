@@ -27,6 +27,7 @@ function ageLabel(createdAt: string) {
 
 export function TicketsPage() {
   const session = useSession();
+  const workspaceId = session.data?.activeWorkspace?.id ?? '';
   const canCreate = Boolean(session.data?.permissions.includes('tickets.create'));
   const [draftQ, setDraftQ] = useState('');
   const [q, setQ] = useState('');
@@ -39,7 +40,12 @@ export function TicketsPage() {
   const [page, setPage] = useState(1);
 
   const tickets = useQuery({
-    queryKey: ['workspace-scoped', 'tickets', { q, status, priority, type, channel, organizationId, assignedToUserId, page }],
+    queryKey: [
+      'workspace-scoped',
+      workspaceId,
+      'tickets',
+      { q, status, priority, type, channel, organizationId, assignedToUserId, page },
+    ],
     queryFn: ({ signal }) =>
       listTickets(
         {
@@ -54,15 +60,16 @@ export function TicketsPage() {
           pageSize: 20,
         },
         signal,
+        workspaceId,
       ),
   });
   const organizations = useQuery({
-    queryKey: ['workspace-scoped', 'clients', 'ticket-filter-organizations'],
+    queryKey: ['workspace-scoped', workspaceId, 'clients', 'ticket-filter-organizations'],
     queryFn: ({ signal }) => listOrganizations({ pageSize: 100 }, signal),
   });
   const assignees = useQuery({
-    queryKey: ['workspace-scoped', 'tickets', 'assignees'],
-    queryFn: ({ signal }) => listTicketAssignees(signal),
+    queryKey: ['workspace-scoped', workspaceId, 'tickets', 'assignees'],
+    queryFn: ({ signal }) => listTicketAssignees(signal, workspaceId),
   });
 
   function search(event: FormEvent) {
@@ -89,9 +96,15 @@ export function TicketsPage() {
         <div>
           <p className="eyebrow">Operação</p>
           <h1>Chamados</h1>
-          <p className="lead compact">Fila oficial de atendimentos que exigem acompanhamento e histórico.</p>
+          <p className="lead compact">
+            Fila oficial de atendimentos que exigem acompanhamento e histórico.
+          </p>
         </div>
-        {canCreate ? <Link className="sh-button link-button" to="/tickets/new">Novo chamado</Link> : null}
+        {canCreate ? (
+          <Link className="sh-button link-button" to="/tickets/new">
+            Novo chamado
+          </Link>
+        ) : null}
       </div>
 
       <form className="ticket-filter-bar" onSubmit={search}>
@@ -105,54 +118,122 @@ export function TicketsPage() {
         </label>
         <label>
           <span>Status</span>
-          <select value={status} onChange={(event) => { setStatus(event.target.value as TicketStatus | ''); setPage(1); }}>
+          <select
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value as TicketStatus | '');
+              setPage(1);
+            }}
+          >
             <option value="">Todos</option>
-            {Object.entries(ticketStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(ticketStatusLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label>
           <span>Prioridade</span>
-          <select value={priority} onChange={(event) => { setPriority(event.target.value as TicketPriority | ''); setPage(1); }}>
+          <select
+            value={priority}
+            onChange={(event) => {
+              setPriority(event.target.value as TicketPriority | '');
+              setPage(1);
+            }}
+          >
             <option value="">Todas</option>
-            {Object.entries(ticketPriorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(ticketPriorityLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label>
           <span>Tipo</span>
-          <select value={type} onChange={(event) => { setType(event.target.value as TicketType | ''); setPage(1); }}>
+          <select
+            value={type}
+            onChange={(event) => {
+              setType(event.target.value as TicketType | '');
+              setPage(1);
+            }}
+          >
             <option value="">Todos</option>
-            {Object.entries(ticketTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(ticketTypeLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label>
           <span>Canal</span>
-          <select value={channel} onChange={(event) => { setChannel(event.target.value as TicketChannel | ''); setPage(1); }}>
+          <select
+            value={channel}
+            onChange={(event) => {
+              setChannel(event.target.value as TicketChannel | '');
+              setPage(1);
+            }}
+          >
             <option value="">Todos</option>
-            {Object.entries(ticketChannelLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(ticketChannelLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label>
           <span>Cliente</span>
-          <select value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); setPage(1); }}>
+          <select
+            value={organizationId}
+            onChange={(event) => {
+              setOrganizationId(event.target.value);
+              setPage(1);
+            }}
+          >
             <option value="">Todos</option>
-            {organizations.data?.items.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
+            {organizations.data?.items.map((organization) => (
+              <option key={organization.id} value={organization.id}>
+                {organization.name}
+              </option>
+            ))}
           </select>
         </label>
         <label>
           <span>Responsável</span>
-          <select value={assignedToUserId} onChange={(event) => { setAssignedToUserId(event.target.value); setPage(1); }}>
+          <select
+            value={assignedToUserId}
+            onChange={(event) => {
+              setAssignedToUserId(event.target.value);
+              setPage(1);
+            }}
+          >
             <option value="">Todos</option>
-            {assignees.data?.items.map((assignee) => <option key={assignee.userId} value={assignee.userId}>{assignee.name}</option>)}
+            {assignees.data?.items.map((assignee) => (
+              <option key={assignee.userId} value={assignee.userId}>
+                {assignee.name}
+              </option>
+            ))}
           </select>
         </label>
         <div className="row-actions ticket-filter-actions">
-          <button className="button-secondary" type="submit">Buscar</button>
-          <button className="button-secondary" type="button" onClick={resetFilters}>Limpar</button>
+          <button className="button-secondary" type="submit">
+            Buscar
+          </button>
+          <button className="button-secondary" type="button" onClick={resetFilters}>
+            Limpar
+          </button>
         </div>
       </form>
 
       {tickets.isPending ? <p>Carregando chamados…</p> : null}
-      {tickets.isError ? <div className="callout" role="alert">Não foi possível carregar a fila de chamados.</div> : null}
+      {tickets.isError ? (
+        <div className="callout" role="alert">
+          Não foi possível carregar a fila de chamados.
+        </div>
+      ) : null}
       {tickets.data && tickets.data.items.length === 0 ? (
         <div className="empty-state">
           <strong>Nenhum chamado encontrado.</strong>
@@ -179,14 +260,26 @@ export function TicketsPage() {
                 <tr key={ticket.id}>
                   <td>
                     <div className="ticket-title-cell">
-                      <Link className="text-link" to={`/tickets/${ticket.id}`}>#{ticket.number} · {ticket.subject}</Link>
+                      <Link className="text-link" to={`/tickets/${ticket.id}`}>
+                        #{ticket.number} · {ticket.subject}
+                      </Link>
                       {ticket.project ? <span>{ticket.project.name}</span> : null}
                     </div>
                   </td>
                   <td>{ticket.organization.name}</td>
                   <td>{ticketTypeLabels[ticket.type]}</td>
-                  <td><span className="badge muted">{ticketStatusLabels[ticket.status]}</span></td>
-                  <td>{ticket.priority ? <span className={`badge priority-${ticket.priority.toLowerCase()}`}>{ticketPriorityLabels[ticket.priority]}</span> : 'Não definida'}</td>
+                  <td>
+                    <span className="badge muted">{ticketStatusLabels[ticket.status]}</span>
+                  </td>
+                  <td>
+                    {ticket.priority ? (
+                      <span className={`badge priority-${ticket.priority.toLowerCase()}`}>
+                        {ticketPriorityLabels[ticket.priority]}
+                      </span>
+                    ) : (
+                      'Não definida'
+                    )}
+                  </td>
                   <td>{ticket.assignedTo?.name ?? 'Não atribuído'}</td>
                   <td>{ageLabel(ticket.createdAt)}</td>
                 </tr>
@@ -198,9 +291,25 @@ export function TicketsPage() {
 
       {tickets.data && tickets.data.pagination.totalPages > 1 ? (
         <div className="pagination">
-          <button className="button-secondary" type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Anterior</button>
-          <span>Página {page} de {tickets.data.pagination.totalPages}</span>
-          <button className="button-secondary" type="button" disabled={page >= tickets.data.pagination.totalPages} onClick={() => setPage((current) => current + 1)}>Próxima</button>
+          <button
+            className="button-secondary"
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((current) => current - 1)}
+          >
+            Anterior
+          </button>
+          <span>
+            Página {page} de {tickets.data.pagination.totalPages}
+          </span>
+          <button
+            className="button-secondary"
+            type="button"
+            disabled={page >= tickets.data.pagination.totalPages}
+            onClick={() => setPage((current) => current + 1)}
+          >
+            Próxima
+          </button>
         </div>
       ) : null}
     </section>
