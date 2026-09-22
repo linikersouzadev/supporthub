@@ -1,6 +1,13 @@
 import type { DatabaseClient, Prisma } from '@supporthub/db';
+import { needsOperationalAssignment } from '@supporthub/domain';
 import { AppError } from '../../shared/errors/app-error.js';
 import type { RequestMetadata } from '../../shared/security/request-metadata.js';
+import {
+  assertEditable,
+  lockTicket,
+  recordTicketEvent,
+  requireTicketPermission,
+} from './ticket-history.js';
 import type {
   TicketChannelInput,
   TicketPriorityInput,
@@ -42,7 +49,7 @@ interface TicketUpdateInput {
   priority?: TicketPriorityInput | null | undefined;
 }
 
-const ticketInclude = {
+export const ticketInclude = {
   organization: { select: { id: true, name: true, status: true } },
   project: { select: { id: true, name: true, code: true, status: true } },
   contact: { select: { id: true, name: true, email: true, phone: true, status: true } },
@@ -50,7 +57,7 @@ const ticketInclude = {
   createdBy: { select: { id: true, name: true } },
 } satisfies Prisma.TicketInclude;
 
-function ticketSnapshot(ticket: {
+export function ticketSnapshot(ticket: {
   subject: string;
   type: TicketTypeInput;
   channel: TicketChannelInput;
@@ -71,25 +78,6 @@ function ticketSnapshot(ticket: {
     projectId: ticket.projectId,
     contactId: ticket.contactId,
     assignedToUserId: ticket.assignedToUserId,
-  };
-}
-
-function auditFields(
-  workspaceId: string,
-  actorUserId: string,
-  action: string,
-  entityId: string,
-  metadata: RequestMetadata,
-) {
-  return {
-    workspaceId,
-    actorUserId,
-    action,
-    entityType: 'Ticket',
-    entityId,
-    ipAddress: metadata.ipAddress,
-    userAgent: metadata.userAgent,
-    requestId: metadata.requestId,
   };
 }
 
@@ -146,7 +134,7 @@ async function requireTicketContext(
   }
 }
 
-async function requireAssignableMember(
+export async function requireAssignableMember(
   db: DatabaseClient | Prisma.TransactionClient,
   workspaceId: string,
   userId: string,
@@ -162,11 +150,7 @@ async function requireAssignableMember(
     include: { user: { select: { id: true, name: true, email: true } } },
   });
   if (!membership) {
-    throw new AppError(
-      'TICKET_ASSIGNEE_NOT_FOUND',
-      404,
-      'Responsável disponível não encontrado.',
-    );
+    throw new AppError('TICKET_ASSIGNEE_NOT_FOUND', 404, 'Responsável disponível não encontrado.');
   }
   return membership;
 }
@@ -181,11 +165,7 @@ async function nextTicketNumber(tx: Prisma.TransactionClient, workspaceId: strin
   return counter.lastNumber;
 }
 
-export async function listTickets(
-  db: DatabaseClient,
-  workspaceId: string,
-  input: TicketListInput,
-) {
+export async function listTickets(db: DatabaseClient, workspaceId: string, input: TicketListInput) {
   const exactNumber = input.q?.match(/^#?(\d+)$/)?.[1];
   const searchNumber = exactNumber ? Number(exactNumber) : undefined;
   const where: Prisma.TicketWhereInput = {
@@ -272,6 +252,7 @@ export async function createTicket(
   metadata: RequestMetadata,
 ) {
   return db.$transaction(async (tx) => {
+    await requireTicketPermission(tx, workspaceId, actorUserId, 'tickets.create');
     await requireTicketContext(tx, workspaceId, input);
     if (input.assignedToUserId) {
       await requireAssignableMember(tx, workspaceId, input.assignedToUserId);
@@ -295,14 +276,19 @@ export async function createTicket(
       },
       include: ticketInclude,
     });
-    await tx.auditLog.create({
-      data: {
-        ...auditFields(workspaceId, actorUserId, 'TICKET_CREATED', ticket.id, metadata),
-        after: ticketSnapshot(ticket),
-        metadata: { number: ticket.number },
-      },
+    await recordTicketEvent(tx, {
+      workspaceId,
+      actorUserId,
+      ticketId: ticket.id,
+      type: 'TICKET_CREATED',
+      metadata,
+      after: { ...ticketSnapshot(ticket), assignedToName: ticket.assignedTo?.name ?? null },
+      details: { number: ticket.number },
     });
-    return ticket;
+    return tx.ticket.findUniqueOrThrow({
+      where: { workspaceId_id: { workspaceId, id: ticket.id } },
+      include: ticketInclude,
+    });
   });
 }
 
@@ -315,12 +301,32 @@ export async function updateTicket(
   metadata: RequestMetadata,
 ) {
   return db.$transaction(async (tx) => {
-    const current = await tx.ticket.findFirst({ where: { id: ticketId, workspaceId } });
-    if (!current) throw new AppError('TICKET_NOT_FOUND', 404, 'Chamado não encontrado.');
+    const current = await lockTicket(tx, workspaceId, ticketId);
+    await requireTicketPermission(tx, workspaceId, actorUserId, 'tickets.update');
+    assertEditable(current.status);
+    if (input.priority === null && needsOperationalAssignment(current.status)) {
+      throw new AppError(
+        'TICKET_REQUIREMENTS_MISSING',
+        409,
+        'Um chamado em atendimento precisa de prioridade.',
+      );
+    }
+    const classificationChanged =
+      (input.subject !== undefined && input.subject !== current.subject) ||
+      (input.type !== undefined && input.type !== current.type) ||
+      (input.channel !== undefined && input.channel !== current.channel);
+    const priorityChanged = input.priority !== undefined && input.priority !== current.priority;
+    if (!classificationChanged && !priorityChanged) {
+      return tx.ticket.findUniqueOrThrow({
+        where: { workspaceId_id: { workspaceId, id: ticketId } },
+        include: ticketInclude,
+      });
+    }
 
     const updated = await tx.ticket.update({
-      where: { id: current.id },
+      where: { workspaceId_id: { workspaceId, id: current.id } },
       data: {
+        version: { increment: 1 },
         ...(input.subject !== undefined ? { subject: input.subject } : {}),
         ...(input.type !== undefined ? { type: input.type } : {}),
         ...(input.channel !== undefined ? { channel: input.channel } : {}),
@@ -329,35 +335,32 @@ export async function updateTicket(
       include: ticketInclude,
     });
 
-    const classificationChanged =
-      current.subject !== updated.subject ||
-      current.type !== updated.type ||
-      current.channel !== updated.channel;
     if (classificationChanged) {
-      await tx.auditLog.create({
-        data: {
-          ...auditFields(workspaceId, actorUserId, 'TICKET_UPDATED', current.id, metadata),
-          before: ticketSnapshot(current),
-          after: ticketSnapshot(updated),
-        },
+      await recordTicketEvent(tx, {
+        workspaceId,
+        actorUserId,
+        ticketId,
+        type: 'TICKET_UPDATED',
+        metadata,
+        before: ticketSnapshot(current),
+        after: ticketSnapshot(updated),
       });
     }
-    if (current.priority !== updated.priority) {
-      await tx.auditLog.create({
-        data: {
-          ...auditFields(
-            workspaceId,
-            actorUserId,
-            'TICKET_PRIORITY_CHANGED',
-            current.id,
-            metadata,
-          ),
-          before: { priority: current.priority },
-          after: { priority: updated.priority },
-        },
+    if (priorityChanged) {
+      await recordTicketEvent(tx, {
+        workspaceId,
+        actorUserId,
+        ticketId,
+        type: 'TICKET_PRIORITY_CHANGED',
+        metadata,
+        before: { priority: current.priority },
+        after: { priority: updated.priority },
       });
     }
-    return updated;
+    return tx.ticket.findUniqueOrThrow({
+      where: { workspaceId_id: { workspaceId, id: ticketId } },
+      include: ticketInclude,
+    });
   });
 }
 
@@ -370,30 +373,50 @@ export async function assignTicket(
   metadata: RequestMetadata,
 ) {
   return db.$transaction(async (tx) => {
-    const current = await tx.ticket.findFirst({ where: { id: ticketId, workspaceId } });
-    if (!current) throw new AppError('TICKET_NOT_FOUND', 404, 'Chamado não encontrado.');
-    if (assignedToUserId) await requireAssignableMember(tx, workspaceId, assignedToUserId);
-    if (current.assignedToUserId === assignedToUserId) {
-      return tx.ticket.findUniqueOrThrow({ where: { id: current.id }, include: ticketInclude });
+    const current = await lockTicket(tx, workspaceId, ticketId);
+    await requireTicketPermission(tx, workspaceId, actorUserId, 'tickets.assign');
+    assertEditable(current.status);
+    if (!assignedToUserId && needsOperationalAssignment(current.status)) {
+      throw new AppError(
+        'TICKET_REQUIREMENTS_MISSING',
+        409,
+        'Um chamado em atendimento precisa de responsável.',
+      );
     }
-    const updated = await tx.ticket.update({
-      where: { id: current.id },
-      data: { assignedToUserId },
+    const assignee = assignedToUserId
+      ? await requireAssignableMember(tx, workspaceId, assignedToUserId)
+      : null;
+    if (current.assignedToUserId === assignedToUserId) {
+      return tx.ticket.findUniqueOrThrow({
+        where: { workspaceId_id: { workspaceId, id: ticketId } },
+        include: ticketInclude,
+      });
+    }
+    const previousAssignee = current.assignedToUserId
+      ? await tx.user.findUnique({
+          where: { id: current.assignedToUserId },
+          select: { name: true },
+        })
+      : null;
+    await tx.ticket.update({
+      where: { workspaceId_id: { workspaceId, id: current.id } },
+      data: { assignedToUserId, version: { increment: 1 } },
+    });
+    await recordTicketEvent(tx, {
+      workspaceId,
+      actorUserId,
+      ticketId,
+      type: 'TICKET_ASSIGNEE_CHANGED',
+      metadata,
+      before: {
+        assignedToUserId: current.assignedToUserId,
+        assignedToName: previousAssignee?.name ?? null,
+      },
+      after: { assignedToUserId, assignedToName: assignee?.user.name ?? null },
+    });
+    return tx.ticket.findUniqueOrThrow({
+      where: { workspaceId_id: { workspaceId, id: ticketId } },
       include: ticketInclude,
     });
-    await tx.auditLog.create({
-      data: {
-        ...auditFields(
-          workspaceId,
-          actorUserId,
-          'TICKET_ASSIGNEE_CHANGED',
-          current.id,
-          metadata,
-        ),
-        before: { assignedToUserId: current.assignedToUserId },
-        after: { assignedToUserId: updated.assignedToUserId },
-      },
-    });
-    return updated;
   });
 }

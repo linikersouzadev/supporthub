@@ -25,6 +25,7 @@
     "security:secrets": "node scripts/check-secrets.mjs",
     "security:audit": "pnpm audit --prod --audit-level high",
     "test:e2e": "pnpm --filter @supporthub/web test:e2e",
+    "test:e2e:prepare": "pnpm build:packages && pnpm --filter @supporthub/api e2e:prepare",
     "bootstrap:admin": "pnpm build:packages && pnpm --filter @supporthub/api bootstrap:admin"
   },
   "devDependencies": {

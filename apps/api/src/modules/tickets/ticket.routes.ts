@@ -3,6 +3,15 @@ import type { FastifyInstance } from 'fastify';
 import { requestMetadata } from '../../shared/security/request-metadata.js';
 import type { AuthGuards } from '../auth/guards.js';
 import {
+  closeSchema,
+  messageSchema,
+  reopenSchema,
+  resolveSchema,
+  timelineQuerySchema,
+  transitionSchema,
+} from './conversation.schemas.js';
+import { changeTicketState, createMessage, listTimeline } from './conversation.service.js';
+import {
   ticketAssignmentSchema,
   ticketCreateSchema,
   ticketListQuerySchema,
@@ -95,6 +104,83 @@ export async function registerTicketRoutes(
       ticketId,
       request.auth!.userId,
       body.userId ?? null,
+      requestMetadata(request),
+    );
+  });
+
+  app.get('/tickets/:ticketId/timeline', { preHandler: readGuards }, async (request) => {
+    const { ticketId } = ticketParamsSchema.parse(request.params);
+    return listTimeline(
+      db,
+      request.auth!.workspaceId!,
+      ticketId,
+      request.auth!.userId,
+      timelineQuerySchema.parse(request.query),
+    );
+  });
+
+  const conversationGuards = [guards.requireTrustedOrigin, ...readGuards];
+  app.post(
+    '/tickets/:ticketId/messages',
+    { preHandler: conversationGuards },
+    async (request, reply) => {
+      const { ticketId } = ticketParamsSchema.parse(request.params);
+      const result = await createMessage(
+        db,
+        request.auth!.workspaceId!,
+        ticketId,
+        request.auth!.userId,
+        messageSchema.parse(request.body),
+        requestMetadata(request),
+      );
+      return reply.status(result.replayed ? 200 : 201).send(result);
+    },
+  );
+  app.post(
+    '/tickets/:ticketId/transitions',
+    { preHandler: conversationGuards },
+    async (request) => {
+      const { ticketId } = ticketParamsSchema.parse(request.params);
+      return changeTicketState(
+        db,
+        request.auth!.workspaceId!,
+        ticketId,
+        request.auth!.userId,
+        { action: 'transition', ...transitionSchema.parse(request.body) },
+        requestMetadata(request),
+      );
+    },
+  );
+  app.post('/tickets/:ticketId/resolve', { preHandler: conversationGuards }, async (request) => {
+    const { ticketId } = ticketParamsSchema.parse(request.params);
+    return changeTicketState(
+      db,
+      request.auth!.workspaceId!,
+      ticketId,
+      request.auth!.userId,
+      { action: 'resolve', ...resolveSchema.parse(request.body) },
+      requestMetadata(request),
+    );
+  });
+  app.post('/tickets/:ticketId/close', { preHandler: conversationGuards }, async (request) => {
+    const { ticketId } = ticketParamsSchema.parse(request.params);
+    return changeTicketState(
+      db,
+      request.auth!.workspaceId!,
+      ticketId,
+      request.auth!.userId,
+      { action: 'close', ...closeSchema.parse(request.body) },
+      requestMetadata(request),
+    );
+  });
+  app.post('/tickets/:ticketId/reopen', { preHandler: conversationGuards }, async (request) => {
+    const { ticketId } = ticketParamsSchema.parse(request.params);
+    return changeTicketState(
+      db,
+      request.auth!.workspaceId!,
+      ticketId,
+      request.auth!.userId,
+      { action: 'reopen', ...reopenSchema.parse(request.body) },
       requestMetadata(request),
     );
   });

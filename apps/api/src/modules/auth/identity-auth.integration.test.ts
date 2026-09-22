@@ -1,10 +1,11 @@
-import { createDatabaseClient, disconnectDatabase } from '@supporthub/db';
+import { assertTestDatabaseUrl, createDatabaseClient, disconnectDatabase } from '@supporthub/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../app/build-app.js';
 import type { AppConfig } from '../../config/env.js';
 import { hashPassword } from './password.service.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+if (testDatabaseUrl) assertTestDatabaseUrl(testDatabaseUrl);
 const describeIntegration = testDatabaseUrl ? describe : describe.skip;
 
 describeIntegration('Prompt 02 authentication, invitations and audit', () => {

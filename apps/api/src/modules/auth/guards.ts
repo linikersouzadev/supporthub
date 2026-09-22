@@ -19,6 +19,14 @@ export function createAuthGuards(db: DatabaseClient, config: AppConfig) {
     if (!request.auth?.workspaceId || !request.auth.role || !request.auth.membershipId) {
       throw new AppError('WORKSPACE_REQUIRED', 409, 'Selecione um Workspace para continuar.');
     }
+    const expectedWorkspace = request.headers['x-workspace-id'];
+    if (expectedWorkspace !== undefined && expectedWorkspace !== request.auth.workspaceId) {
+      throw new AppError(
+        'WORKSPACE_CHANGED',
+        409,
+        'O Workspace da sessão mudou. Atualize a página antes de continuar.',
+      );
+    }
   }
 
   function requirePermission(permission: Permission) {

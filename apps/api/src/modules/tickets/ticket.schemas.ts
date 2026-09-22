@@ -65,20 +65,25 @@ export const ticketListQuerySchema = z.object({
   channel: ticketChannelSchema.optional(),
   status: ticketStatusSchema.optional(),
   assignedToUserId: z.string().uuid().optional(),
-  unassigned: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+  unassigned: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
 });
 
-export const ticketCreateSchema = z.object({
-  organizationId: z.string().uuid(),
-  projectId: optionalNullableUuid,
-  contactId: optionalNullableUuid,
-  type: ticketTypeSchema,
-  channel: ticketChannelSchema,
-  subject: z.string().trim().min(3).max(200),
-  description: z.string().trim().min(3).max(8000),
-  priority: optionalNullablePriority,
-  assignedToUserId: optionalNullableUuid,
-});
+export const ticketCreateSchema = z
+  .object({
+    organizationId: z.string().uuid(),
+    projectId: optionalNullableUuid,
+    contactId: optionalNullableUuid,
+    type: ticketTypeSchema,
+    channel: ticketChannelSchema,
+    subject: z.string().trim().min(3).max(200),
+    description: z.string().trim().min(3).max(8000),
+    priority: optionalNullablePriority,
+    assignedToUserId: optionalNullableUuid,
+  })
+  .strict();
 
 export const ticketUpdateSchema = z
   .object({

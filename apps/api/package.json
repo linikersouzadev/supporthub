@@ -10,7 +10,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "bootstrap:admin": "tsx src/scripts/bootstrap-admin.ts"
+    "bootstrap:admin": "tsx src/scripts/bootstrap-admin.ts",
+    "e2e:prepare": "tsx src/scripts/prepare-e2e.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",
