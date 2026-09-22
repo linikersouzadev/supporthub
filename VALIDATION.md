@@ -1,100 +1,44 @@
-# Prompt 04 — Validation record
+# Bloco 5 — Registro de validação
 
-Date: 2026-09-12
+Data: 2026-09-17. Base: cópia corrigida do Bloco 4 enviada nesta conversa. O histórico Git atual da máquina do usuário não está disponível nesta cópia.
 
-## Base
+## Resultado desta entrega
 
-Prompt 04 was applied on top of the Block 3 v0.3.0 source package and includes the locally identified `FormEvent` lint cleanup in `ClientDetailPage.tsx`.
+O Bloco 5 está implementado. A aprovação completa depende dos testes com PostgreSQL nativo e navegador descritos abaixo; os testes do Bloco 4 já apresentados pelo usuário não substituem essa validação.
 
-## Implemented
+| Verificação executada | Resultado |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | Dependências instaladas; versões externas do lockfile preservadas. |
+| `pnpm db:generate` | Prisma Client 7.10.0 gerado. |
+| `pnpm lint` | Passou. |
+| `pnpm typecheck` | Passou, 8 tarefas bem-sucedidas, incluindo builds necessários dos pacotes compartilhados. |
+| `pnpm build` | Passou, 5 tarefas bem-sucedidas. |
+| `pnpm --filter @supporthub/domain test` | 10 testes passaram. |
+| `pnpm --filter @supporthub/web test` | 14 testes passaram, incluindo conflito, rascunho, idempotência, visibilidade e troca de Workspace. |
+| `pnpm --filter @supporthub/api exec vitest run src/app/build-app.test.ts src/config/env.test.ts src/modules/auth/password.service.test.ts` | 8 testes de unidade passaram. |
+| `pnpm security:secrets` | Passou. |
+| `playwright test --list`, com banco de testes configurado | 5 cenários reconhecidos em 2 arquivos; somente descoberta, sem execução no navegador. |
 
-- Prisma `TicketType`, `TicketPriority`, `TicketChannel`, `TicketStatus`, `Ticket` and `WorkspaceTicketCounter`;
-- incremental migration `20260912234000_add_ticket_core`;
-- human ticket number unique/sequential per Workspace;
-- `tickets.read`, `tickets.create`, `tickets.update`, `tickets.assign`;
-- Fastify ticket list/create/detail/classification/assignment endpoints;
-- server-side validation of Organization/Project/Contact and assignable member context;
-- transactional audit for ticket creation, classification, priority and assignment;
-- React ticket queue, creation and basic detail pages;
-- ticket queries under `workspace-scoped` so Workspace switching invalidates them;
-- integration tests for numbering, search/filtering, relation integrity, RBAC, audit and cross-tenant leakage;
-- frontend queue behavior test, including client/channel/assignee filters;
-- Playwright ticket smoke flow;
-- README, Prompt 04 spec and ADR-009.
+Total confirmado de testes de unidade/componente: **32**. Nenhum teste de integração foi contabilizado nesse total.
 
-## Intentional boundaries
+## Limites observados no ambiente de implementação
 
-Block 4 does **not** implement `TicketMessage`, `TicketEvent`, attachments, status-transition endpoints, resolution/reopen rules, technical problems, knowledge links or SLA calculations. Status starts at `NEW`. The immutable operational timeline comes next.
+Não havia Docker/PostgreSQL nativo disponível. O schema engine do Prisma usado em `migrate deploy` encerrou com `fatal library error, lookup self`; não há aprovação de deploy de migrations neste ambiente.
 
-## Required local acceptance sequence
+Como verificação adicional, os cinco arquivos de migration foram aplicados como SQL em um banco PGlite descartável. A execução dos testes sobre seu adaptador de protocolo produziu erros como `unexpected commandComplete` e falhas em consultas posteriores a erros SQL provocados pelos próprios testes. Essa tentativa não aprovou a suíte de integração e não substitui PostgreSQL 17. Os testes de rollback e integridade foram mantidos, sem relaxar as asserções para contornar a falha.
 
-Development database:
+O download do Chromium expirou nas tentativas disponíveis. Os testes Playwright foram escritos e enumerados, mas não executados. A auditoria de dependências do CI também permanece uma verificação a executar; o secret scan não equivale a essa auditoria.
 
-```powershell
-docker compose up -d postgres
-pnpm db:generate
-pnpm db:migrate:dev
-pnpm lint
-pnpm typecheck
-pnpm build
-```
+## Gates ainda obrigatórios
 
-Dedicated test database:
+Execute o roteiro [Validação do Bloco 5 no Windows](docs/implementation/block-05-validation.md), usando `supporthub_test` separado do desenvolvimento. Confirme:
 
-```powershell
-$env:TEST_DATABASE_URL="postgresql://supporthub:supporthub@localhost:5432/supporthub_test?schema=public"
-$env:DATABASE_URL=$env:TEST_DATABASE_URL
-pnpm db:migrate:deploy
-pnpm test
-```
+- deploy das migrations e segundo deploy sem pendências;
+- `pnpm test` completo, incluindo `conversation.integration.test.ts`, `ticket-history-migration.integration.test.ts` e as integrações anteriores, sem skip;
+- concorrência, rollback conjunto de ticket/mensagem/evento/auditoria, isolamento de Workspace, idempotência e preservação do legado;
+- `pnpm test:e2e:prepare` e os 5 cenários Playwright com seus próprios servidores;
+- ciclo manual de atendimento, conflito entre abas, troca de Workspace e persistência após recarregar.
 
-Critical expectations:
+O CI contém os gates com PostgreSQL 17 e Chromium; nenhum resultado remoto de CI é alegado nesta entrega. Registre aqui os resultados reais do seu ambiente antes do commit de documentação.
 
-- existing Prompt 02 identity/tenant tests remain green;
-- `clients.integration.test.ts` remains green;
-- `tickets.integration.test.ts` executes, not skipped;
-- Workspace A cannot read/update/assign Workspace B tickets;
-- first ticket number is independent per Workspace;
-- relation mismatch and foreign assignee cases are rejected;
-- API/frontend ticket tests pass.
-
-Restore development overrides:
-
-```powershell
-Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
-Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
-pnpm dev
-```
-
-Browser smoke:
-
-1. login;
-2. open **Chamados**;
-3. create a ticket for an active client;
-4. confirm human number and `Novo` status;
-5. change priority/classification;
-6. assign a support/manager/admin member;
-7. search by `#number` and subject;
-8. reload and confirm persistence;
-9. switch Workspace and confirm queue isolation;
-10. verify `/health` and `/ready`.
-
-Optional E2E after build/bootstrap:
-
-```powershell
-$env:E2E_ADMIN_EMAIL="your-admin@example.com"
-$env:E2E_ADMIN_PASSWORD="your-local-password"
-pnpm test:e2e
-```
-
-## Sandbox validation status
-
-Static validation completed in the artifact environment:
-
-- 84 TypeScript/TSX files parsed with zero syntax diagnostics;
-- repository JSON files parsed successfully;
-- relative source imports resolve except the expected generated Prisma client, which is created by `pnpm db:generate`;
-- repository secret scan passed;
-- a direct RBAC smoke check confirmed the new Ticket permission matrix.
-
-Full `pnpm`/Prisma/Vitest execution is **not** claimed in this environment because the archived dependency tree does not contain the complete pnpm transitive layout (`@prisma/config` and other root-store links are missing). The Windows quality gates above remain authoritative and must be run before committing Block 4.
+Aplicação e seleção dos quatro commits: [Guia de entrega](docs/implementation/block-05-delivery.md).

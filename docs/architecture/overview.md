@@ -28,7 +28,7 @@ The browser may request a workspace switch, but tenant context is updated only a
 
 - `apps/web`: routes, session-aware shell and feature UI (`auth`, `workspace`, `users`, `audit`, `clients`, `tickets`).
 - `apps/api`: Fastify composition plus modules (`auth`, `workspaces`, `users`, `audit`, `clients`, `tickets`, `health`).
-- `packages/domain`: pure RBAC policy (`Role`, `Permission`, mapping and checks).
+- `packages/domain`: pure RBAC and ticket workflow policies, shared by the API and ticket UI.
 - `packages/db`: Prisma schema/client, migration and database lifecycle.
 - `packages/ui`: small reusable UI foundation.
 - `packages/config`: shared TypeScript/ESLint configuration.
@@ -85,4 +85,14 @@ Block 4 adds workspace-scoped Ticket creation, numbering, queue/search/filtering
 
 ## Deferred domains
 
-Ticket timeline/messages, validated status transitions, attachments, TechnicalProblem, KnowledgeArticle, TrainingSession, SLA/dashboard/reporting, channel integrations, AI, portal and billing remain deferred.
+Attachments, TechnicalProblem, KnowledgeArticle, TrainingSession, SLA/dashboard/reporting, channel integrations, AI, portal and billing remain deferred.
+
+## Block 5 conversation and workflow
+
+`TicketMessage` stores plain text and recorder/contact snapshots. `TicketEvent` stores ordered operational history, referencing a message once. `AuditLog` retains administrative request context without duplicating message content. All existing and new ticket writers share a workspace-scoped row lock; mutation, version, sequence, event and audit commit together.
+
+`conversation.service.ts` provides filtered timeline pagination, message idempotency and explicit workflow commands. `ticket-history.ts` owns locking and paired event/audit writes; `ticket-event.schema.ts` validates live payloads. The additive migration imports validated legacy audits and writes an explicit boundary snapshot for each legacy ticket.
+
+Ticket queries include the active Workspace in their cache key. Switching cancels reads, clears previous workspace data and remounts forms. An expected-workspace header detects stale tabs without granting tenant access. The API remains authoritative for permissions, relations and state transitions.
+
+See ADR-010/ADR-011 and `docs/api/ticket-conversation.md` for ordering, migration provenance, visibility and transition contracts.
