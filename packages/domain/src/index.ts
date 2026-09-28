@@ -9,3 +9,5 @@ export {
   type Role,
 } from './rbac.js';
 export * from './ticket-workflow.js';
+
+export * from './attachments.js';

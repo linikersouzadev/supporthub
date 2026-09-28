@@ -28,7 +28,7 @@ integration('Prompt 05 migration of populated legacy tickets', () => {
       const directory = new URL('../prisma/migrations/', import.meta.url);
       const migrations = (await readdir(directory)).filter((name) => /^\d/.test(name)).sort();
       for (const name of migrations.filter(
-        (name) => !name.includes('add_ticket_conversation_workflow'),
+        (name) => name < '20260916170000_add_ticket_conversation_workflow',
       )) {
         await client.query(await readFile(new URL(`${name}/migration.sql`, directory), 'utf8'));
       }

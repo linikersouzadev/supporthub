@@ -64,6 +64,7 @@ describe('ticket workflow policy', () => {
     const newPermissions = PERMISSIONS.filter(
       (p) =>
         p.startsWith('tickets.') &&
+        !p.startsWith('tickets.attachments.') &&
         !['tickets.read', 'tickets.create', 'tickets.update', 'tickets.assign'].includes(p),
     );
     expect(newPermissions).toHaveLength(10);

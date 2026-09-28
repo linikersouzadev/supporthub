@@ -114,6 +114,7 @@ model User {
   ticketsAssigned   Ticket[]               @relation("TicketAssignee")
   ticketMessages    TicketMessage[]        @relation("MessageRecorder")
   ticketEvents      TicketEvent[]          @relation("EventActor")
+  attachments       Attachment[]           @relation("AttachmentUploader")
 
   @@index([status])
 }
@@ -136,6 +137,7 @@ model Workspace {
   ticketCounter     WorkspaceTicketCounter?
   ticketMessages    TicketMessage[]
   ticketEvents      TicketEvent[]
+  attachments       Attachment[]
 }
 
 model WorkspaceMembership {
@@ -327,6 +329,7 @@ model Ticket {
   assignedTo   User?        @relation("TicketAssignee", fields: [assignedToUserId], references: [id], onDelete: Restrict)
   messages     TicketMessage[]
   events       TicketEvent[]
+  attachments  Attachment[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, number])
@@ -357,6 +360,7 @@ model TicketMessage {
   recordedBy User      @relation("MessageRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
   contact    Contact?  @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Restrict)
   event      TicketEvent?
+  attachments Attachment[]
 
   @@unique([workspaceId, ticketId, id])
   @@unique([workspaceId, ticketId, clientMessageId])
@@ -385,4 +389,50 @@ model TicketEvent {
   @@unique([workspaceId, ticketId, sequence])
   @@unique([workspaceId, ticketId, messageId])
   @@index([workspaceId, ticketId, occurredAt])
+}
+
+
+enum AttachmentState {
+  UPLOADING
+  READY
+  ATTACHED
+  FAILED
+  CANCELED
+  EXPIRED
+}
+
+model Attachment {
+  id             String @id @default(uuid())
+  workspaceId    String
+  ticketId       String
+  messageId      String?
+  uploadedByUserId String
+  clientUploadId String
+  kind           TicketMessageKind
+  state          AttachmentState @default(UPLOADING)
+  name           String?
+  declaredMime   String?
+  mimeType       String?
+  size           Int?
+  sha256         String?
+  objectKey      String @unique
+  bucket         String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  completedAt    DateTime? @db.Timestamptz(3)
+  attachedAt     DateTime? @db.Timestamptz(3)
+  expiresAt      DateTime @db.Timestamptz(3)
+  cleanupAfter   DateTime? @db.Timestamptz(3)
+  objectDeletedAt DateTime? @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  ticket Ticket @relation(fields: [workspaceId, ticketId], references: [workspaceId, id], onDelete: Restrict)
+  message TicketMessage? @relation(fields: [workspaceId, ticketId, messageId], references: [workspaceId, ticketId, id], onDelete: Restrict)
+  uploadedBy User @relation("AttachmentUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, ticketId, id])
+  @@unique([workspaceId, ticketId, clientUploadId])
+  @@index([workspaceId, ticketId, state, attachedAt, id])
+  @@index([workspaceId, ticketId, uploadedByUserId, state])
+  @@index([state, expiresAt])
+  @@index([bucket, cleanupAfter, objectDeletedAt])
 }
