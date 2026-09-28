@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSession } from '../auth/useSession.js';
 import { MessageComposer, TicketTimeline } from './TicketConversation.js';
+import { TicketAttachments } from './TicketAttachments.js';
 import { TicketWorkflow } from './TicketWorkflow.js';
 import {
   assignTicket,
@@ -104,6 +105,9 @@ export function TicketDetailPage() {
           </section>
 
           <TicketTimeline ticketId={id} workspaceId={workspaceId} />
+          {session.data?.permissions.includes('tickets.attachments.read') ? (
+            <TicketAttachments ticketId={id} workspaceId={workspaceId} />
+          ) : null}
           <MessageComposer
             ticket={ticket.data}
             permissions={session.data?.permissions ?? []}

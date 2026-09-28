@@ -1,6 +1,8 @@
 import { allowsMessage, MESSAGE_PERMISSIONS } from '@supporthub/domain';
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useIsMutating, useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { AttachmentItems, AttachmentPicker } from './TicketAttachments.js';
+import { useAttachmentUploads } from './useAttachmentUploads.js';
 import { ApiError } from '../../shared/api/http.js';
 import { listContacts } from '../clients/clients.api.js';
 import {
@@ -71,7 +73,15 @@ function fieldValue(field: string, value: string | number | null | undefined) {
   if (field.endsWith('At') && typeof value === 'string') return formatTicketDate(value);
   return labels[field]?.[String(value)] ?? String(value);
 }
-function EventCard({ event }: { event: TimelineEvent }) {
+function EventCard({
+  event,
+  ticketId,
+  workspaceId,
+}: {
+  event: TimelineEvent;
+  ticketId: string;
+  workspaceId: string;
+}) {
   const message = event.message;
   const payload = event.payload;
   const changes = Object.entries(payload.after ?? {}).filter(
@@ -99,6 +109,11 @@ function EventCard({ event }: { event: TimelineEvent }) {
                 : message.recordedBy.name}
             </p>
             <p className="ticket-description">{message.content}</p>
+            <AttachmentItems
+              items={message.attachments ?? []}
+              ticketId={ticketId}
+              workspaceId={workspaceId}
+            />
           </>
         ) : (
           <>
@@ -202,7 +217,7 @@ export function TicketTimeline({
       ) : null}
       <ol className="ticket-timeline" aria-label="Histórico do chamado">
         {events.map((event) => (
-          <EventCard key={event.id} event={event} />
+          <EventCard key={event.id} event={event} ticketId={ticketId} workspaceId={workspaceId} />
         ))}
       </ol>
     </section>
@@ -220,6 +235,9 @@ export function MessageComposer({
 }) {
   const [kind, setKind] = useState<MessageKind>('INTERNAL_NOTE');
   const [content, setContent] = useState('');
+  const uploads = useAttachmentUploads(ticket.id, ticket.workspaceId, kind);
+  const ticketBusy =
+    useIsMutating({ mutationKey: ['ticket-operation', ticket.workspaceId, ticket.id] }) > 0;
   const [contactId, setContactId] = useState('');
   const [success, setSuccess] = useState('');
   const draft = useRef({ kind, content, contactId });
@@ -255,6 +273,7 @@ export function MessageComposer({
         draft.current = { ...current, content: '' };
         attempt.current = null;
       }
+      uploads.committed(submitted.attachmentIds ?? []);
       setSuccess('Registro salvo.');
       await onChanged();
     },
@@ -273,6 +292,8 @@ export function MessageComposer({
     event.preventDefault();
     if (
       mutation.isPending ||
+      ticketBusy ||
+      !uploads.ready ||
       !canCreate(kind) ||
       !allowsMessage(ticket.status, kind) ||
       !content.trim()
@@ -281,6 +302,7 @@ export function MessageComposer({
     const payload = {
       kind,
       content: content.trim(),
+      ...(uploads.ids.length ? { attachmentIds: [...uploads.ids].sort() } : {}),
       ...(kind === 'CUSTOMER_MESSAGE' ? { contactId: contactId || null } : {}),
     };
     const signature = JSON.stringify(payload);
@@ -299,6 +321,7 @@ export function MessageComposer({
           <span>Modalidade</span>
           <select
             value={kind}
+            disabled={uploads.items.length > 0 || mutation.isPending}
             onChange={(event) => edit({ kind: event.target.value as MessageKind })}
           >
             {choices.map((option) => (
@@ -365,6 +388,14 @@ export function MessageComposer({
             required
           />
         </label>
+        {permissions.includes('tickets.attachments.create') ? (
+          <AttachmentPicker uploads={uploads} disabled={!allowed || mutation.isPending} />
+        ) : null}
+        {uploads.items.length > 0 ? (
+          <p className="field-hint">
+            Remova os arquivos selecionados antes de trocar a modalidade.
+          </p>
+        ) : null}
         {!allowed ? (
           <p className="callout">
             {ticket.status === 'RESOLVED'
@@ -381,7 +412,9 @@ export function MessageComposer({
         <button
           className="sh-button"
           type="submit"
-          disabled={!allowed || mutation.isPending || !content.trim()}
+          disabled={
+            !allowed || ticketBusy || mutation.isPending || !uploads.ready || !content.trim()
+          }
         >
           {mutation.isPending ? 'Registrando…' : actionLabels[kind]}
         </button>

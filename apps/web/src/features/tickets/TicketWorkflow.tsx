@@ -5,7 +5,7 @@ import {
   type Role,
   type WorkflowAction,
 } from '@supporthub/domain';
-import { useMutation } from '@tanstack/react-query';
+import { useIsMutating, useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../shared/api/http.js';
 import {
@@ -40,6 +40,8 @@ export function TicketWorkflow({
   role: Role;
   onChanged: () => Promise<void>;
 }) {
+  const ticketBusy =
+    useIsMutating({ mutationKey: ['ticket-operation', ticket.workspaceId, ticket.id] }) > 0;
   const [selected, setSelected] = useState('');
   const [reason, setReason] = useState('');
   const [summary, setSummary] = useState('');
@@ -77,7 +79,7 @@ export function TicketWorkflow({
   });
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!choice || mutation.isPending) return;
+    if (!choice || mutation.isPending || ticketBusy) return;
     if (
       (choice.action === 'close' || (choice.action === 'reopen' && ticket.status === 'CLOSED')) &&
       !window.confirm(
@@ -122,7 +124,10 @@ export function TicketWorkflow({
         <p>Nenhuma mudança de estado disponível para seu perfil neste momento.</p>
       ) : (
         <form className="form-stack" onSubmit={submit}>
-          <fieldset className="workflow-fields form-stack" disabled={mutation.isPending}>
+          <fieldset
+            className="workflow-fields form-stack"
+            disabled={mutation.isPending || ticketBusy}
+          >
             <label>
               <span>Ação de atendimento</span>
               <select

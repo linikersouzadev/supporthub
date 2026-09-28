@@ -1,3 +1,4 @@
+import type { AttachmentItem } from './attachments.api.js';
 import { apiRequest } from '../../shared/api/http.js';
 import type { Ticket, TicketStatus } from './tickets.api.js';
 
@@ -8,6 +9,7 @@ export interface TicketMessage {
   content: string;
   createdAt: string;
   recordedBy: { id: string; name: string };
+  attachments: AttachmentItem[];
   contact: { id: string; name: string | null } | null;
 }
 export interface TimelineEvent {
@@ -38,6 +40,7 @@ export interface MessageDraft {
   content: string;
   clientMessageId: string;
   contactId?: string | null;
+  attachmentIds?: string[];
 }
 export const resolutionCauseLabels = {
   PROCEDURE: 'Procedimento',

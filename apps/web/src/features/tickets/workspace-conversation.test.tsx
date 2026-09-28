@@ -16,7 +16,12 @@ const session: SessionResponse = {
   workspaces,
   activeWorkspace: workspaces[0]!,
   role: 'SUPPORT',
-  permissions: ['tickets.read', 'tickets.notes.read', 'tickets.notes.create'],
+  permissions: [
+    'tickets.read',
+    'tickets.notes.read',
+    'tickets.notes.create',
+    'tickets.attachments.create',
+  ],
 };
 const ticket = {
   id: 't1',
@@ -150,5 +155,56 @@ describe('Prompt 05 workspace changes during conversation', () => {
     await waitFor(() =>
       expect((screen.getByLabelText('Workspace ativo') as HTMLSelectElement).disabled).toBe(false),
     );
+  });
+  it('keeps workspace switch and logout disabled until an upload finishes', async () => {
+    let finishUpload!: (value: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, options?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/attachments?') && options?.method === 'POST')
+          return new Promise<Response>((resolve) => {
+            finishUpload = resolve;
+          });
+        if (url.includes('/attachments/') && options?.method === 'DELETE')
+          return Promise.resolve(new Response(null, { status: 204 }));
+        if (url.includes('/timeline'))
+          return Promise.resolve(json({ items: [], pagination: { hasMore: false, before: null } }));
+        if (url.endsWith('/auth/session')) return Promise.resolve(json(session));
+        if (url.endsWith('/tickets/t1')) return Promise.resolve(json(ticket));
+        return Promise.resolve(json({ items: [] }));
+      }),
+    );
+    mount();
+    await screen.findByRole('heading', { name: ticket.subject });
+    fireEvent.change(screen.getByLabelText('Selecionar arquivos'), {
+      target: { files: [new File(['evidence'], 'context.txt', { type: 'text/plain' })] },
+    });
+    await waitFor(() => expect(finishUpload).toBeTypeOf('function'));
+    expect((screen.getByLabelText('Workspace ativo') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Sair' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {
+      finishUpload(
+        json({
+          attachment: {
+            id: 'a1',
+            name: 'context.txt',
+            size: 8,
+            mimeType: 'text/plain',
+            kind: 'INTERNAL_NOTE',
+            state: 'READY',
+            attachedAt: null,
+            expiresAt: '2026-09-25T12:00:00Z',
+          },
+          replayed: false,
+        }),
+      );
+    });
+    await screen.findByText('Pronto');
+    await waitFor(() =>
+      expect((screen.getByLabelText('Workspace ativo') as HTMLSelectElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remover context.txt' }));
+    await waitFor(() => expect(screen.queryByText('context.txt')).toBeNull());
   });
 });
