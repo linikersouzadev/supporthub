@@ -28,7 +28,9 @@
     "test:e2e:prepare": "pnpm build:packages && pnpm --filter @supporthub/api e2e:prepare",
     "bootstrap:admin": "pnpm build:packages && pnpm --filter @supporthub/api bootstrap:admin",
     "storage:configure": "node scripts/configure-storage.mjs",
-    "storage:check": "pnpm build:packages && pnpm --filter @supporthub/api storage:check"
+    "storage:check": "pnpm build:packages && pnpm --filter @supporthub/api storage:check",
+    "attachments:cleanup": "pnpm build:packages && pnpm --filter @supporthub/api attachments:cleanup",
+    "verify:block6": "node scripts/verify-block6.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

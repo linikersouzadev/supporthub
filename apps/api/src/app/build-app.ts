@@ -1,4 +1,6 @@
 import cors from '@fastify/cors';
+import { registerAttachmentRoutes } from '../modules/attachments/attachment.routes.js';
+import type { ObjectStorage } from '../modules/attachments/object-storage.js';
 import helmet from '@fastify/helmet';
 import type { DatabaseClient } from '@supporthub/db';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
@@ -17,15 +19,18 @@ export interface BuildAppOptions {
   config: AppConfig;
   database: DatabaseReadiness;
   databaseClient?: DatabaseClient;
+  objectStorage?: ObjectStorage | null;
 }
 
 export async function buildApp({
   config,
   database,
   databaseClient,
+  objectStorage = null,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     bodyLimit: config.BODY_LIMIT,
+    requestTimeout: 120_000,
     logger:
       config.NODE_ENV === 'test'
         ? false
@@ -67,7 +72,7 @@ export async function buildApp({
   });
 
   registerErrorHandlers(app);
-  await registerHealthRoutes(app, database);
+  await registerHealthRoutes(app, database, objectStorage);
 
   if (databaseClient) {
     const guards = createAuthGuards(databaseClient, config);
@@ -77,6 +82,12 @@ export async function buildApp({
     await registerAuditRoutes(app, { db: databaseClient, guards });
     await registerClientRoutes(app, { db: databaseClient, guards });
     await registerTicketRoutes(app, { db: databaseClient, guards });
+    await registerAttachmentRoutes(app, {
+      db: databaseClient,
+      guards,
+      config,
+      storage: objectStorage,
+    });
   }
 
   return app;

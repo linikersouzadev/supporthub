@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main, feat/ticket-conversation-workflow]
+    branches: [master, main, feat/ticket-conversation-workflow, feat/ticket-attachments]
   pull_request:
 
 jobs:
@@ -15,84 +15,42 @@ jobs:
           POSTGRES_USER: supporthub
           POSTGRES_PASSWORD: supporthub
           POSTGRES_DB: supporthub_test
-        ports:
-          - 5432:5432
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U supporthub -d supporthub_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       NODE_ENV: test
-      HOST: 127.0.0.1
-      PORT: 3333
       LOG_LEVEL: silent
-      BODY_LIMIT: 1048576
-      WEB_ORIGIN: http://localhost:4173
-      VITE_API_URL: http://localhost:3333
       DATABASE_URL: postgresql://supporthub:supporthub@localhost:5432/supporthub_test?schema=public
       TEST_DATABASE_URL: postgresql://supporthub:supporthub@localhost:5432/supporthub_test?schema=public
+      VITE_API_URL: http://localhost:3333
+      WEB_ORIGIN: http://localhost:4173
       APP_URL: http://localhost:4173
-      SESSION_COOKIE_NAME: supporthub_session
-      SESSION_TTL_HOURS: 168
-      INVITATION_TTL_HOURS: 72
-      LOGIN_RATE_LIMIT_MAX: 10
-      LOGIN_RATE_LIMIT_WINDOW_SECONDS: 60
-      BOOTSTRAP_WORKSPACE_NAME: SupportHub Local
-      BOOTSTRAP_WORKSPACE_SLUG: supporthub-local
-      BOOTSTRAP_ADMIN_NAME: CI Administrator
-      BOOTSTRAP_ADMIN_EMAIL: admin@example.com
-      BOOTSTRAP_ADMIN_PASSWORD: change-this-local-password
-      E2E_ADMIN_EMAIL: admin@example.com
-      E2E_ADMIN_PASSWORD: change-this-local-password
-
+      REQUIRE_ATTACHMENT_INTEGRATION: 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-
+          node-version: 24
       - name: Enable pnpm
         run: |
           corepack enable
           corepack prepare pnpm@12.3.4 --activate
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Generate Prisma Client
-        run: pnpm db:generate
-
-      - name: Apply migrations
-        run: pnpm db:migrate:deploy
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Tests
-        run: pnpm test
-
-      - name: Build
-        run: pnpm build
-
-      - name: Prepare isolated E2E identities
-        run: pnpm test:e2e:prepare
-
-      - name: Install Playwright Chromium
+      - name: Configure isolated private storage
+        run: |
+          pnpm storage:configure
+          docker compose --profile test up -d --wait --wait-timeout 120 storage-test
+      - name: Install Chromium and system dependencies
         run: pnpm --filter @supporthub/web exec playwright install --with-deps chromium
-
-      - name: E2E smoke test
-        run: pnpm test:e2e
-
-      - name: Secret scan
-        run: pnpm security:secrets
-
+      - name: Block 6 gates against PostgreSQL and private S3
+        run: pnpm verify:block6 --e2e
       - name: Dependency audit
         run: pnpm security:audit
+      - name: Stop isolated storage
+        if: always()
+        run: docker compose --profile test stop storage-test

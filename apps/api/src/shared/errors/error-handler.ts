@@ -35,6 +35,23 @@ export function registerErrorHandlers(app: FastifyInstance): void {
       return reply.status(400).send(errorBody('VALIDATION_ERROR', 'Dados inválidos.', request.id));
     }
 
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'FST_ERR_CTP_BODY_TOO_LARGE'
+    ) {
+      return reply
+        .status(413)
+        .send(
+          errorBody(
+            'ATTACHMENT_TOO_LARGE',
+            'Corpo da requisição excede o limite permitido.',
+            request.id,
+          ),
+        );
+    }
+
     request.log.error({ err: error }, 'Unhandled request error');
 
     return reply

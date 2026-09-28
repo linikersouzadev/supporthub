@@ -4,6 +4,11 @@ import { z } from 'zod';
 const messageFields = {
   content: z.string().trim().min(1).max(8000),
   clientMessageId: z.string().uuid(),
+  attachmentIds: z
+    .array(z.string().uuid())
+    .max(5)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
 };
 export const messageSchema = z.discriminatedUnion('kind', [
   z.object({ ...messageFields, kind: z.literal(MESSAGE_KINDS[0]) }).strict(),

@@ -12,7 +12,8 @@
     "test": "vitest run",
     "bootstrap:admin": "tsx src/scripts/bootstrap-admin.ts",
     "e2e:prepare": "tsx src/scripts/prepare-e2e.ts",
-    "storage:check": "tsx src/scripts/check-storage.ts"
+    "storage:check": "tsx src/scripts/check-storage.ts",
+    "attachments:cleanup": "tsx src/scripts/cleanup-attachments.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",

@@ -1,3 +1,4 @@
+import { attachFiles, attachmentDto, attachmentSelect } from '../attachments/attachment.service.js';
 import type { DatabaseClient, Prisma } from '@supporthub/db';
 import {
   allowsMessage,
@@ -12,7 +13,9 @@ import type { MessageInput, StateCommand, TimelineQuery } from './conversation.s
 import { lockTicket, recordTicketEvent, requireTicketPermission } from './ticket-history.js';
 import { requireAssignableMember, ticketInclude } from './ticket.service.js';
 
-type StoredMessage = Prisma.TicketMessageGetPayload<Record<string, never>>;
+type StoredMessage = Prisma.TicketMessageGetPayload<{
+  include: { attachments: { select: typeof attachmentSelect } };
+}>;
 
 function messageDto(message: StoredMessage) {
   return {
@@ -20,6 +23,7 @@ function messageDto(message: StoredMessage) {
     kind: message.kind,
     content: message.content,
     createdAt: message.createdAt,
+    attachments: message.attachments.map(attachmentDto),
     recordedBy: { id: message.recordedByUserId, name: message.recordedByName },
     contact: message.contactId ? { id: message.contactId, name: message.contactName } : null,
   };
@@ -33,6 +37,7 @@ export async function listTimeline(
   query: TimelineQuery,
 ) {
   await requireTicketPermission(db, workspaceId, actorUserId, 'tickets.read');
+  await requireTicketPermission(db, workspaceId, actorUserId, 'tickets.attachments.read');
   if (query.audience === 'INTERNAL')
     await requireTicketPermission(db, workspaceId, actorUserId, 'tickets.notes.read');
   const ticket = await db.ticket.findFirst({
@@ -67,7 +72,9 @@ export async function listTimeline(
     },
     orderBy: { sequence: 'desc' },
     take: query.limit + 1,
-    include: { message: true },
+    include: {
+      message: { include: { attachments: { select: attachmentSelect, orderBy: { id: 'asc' } } } },
+    },
   });
   const hasMore = rows.length > query.limit;
   const page = rows.slice(0, query.limit).reverse();
@@ -83,6 +90,7 @@ export async function listTimeline(
           kind: message.kind,
           content: message.content,
           createdAt: message.createdAt,
+          attachments: message.attachments.map(attachmentDto),
           recordedByName: message.recordedByName,
           contactName: message.contactName,
         },
@@ -127,6 +135,8 @@ export async function createMessage(
   return db.$transaction(async (tx) => {
     const current = await lockTicket(tx, workspaceId, ticketId);
     await requireTicketPermission(tx, workspaceId, actorUserId, MESSAGE_PERMISSIONS[input.kind]);
+    if (input.attachmentIds?.length)
+      await requireTicketPermission(tx, workspaceId, actorUserId, 'tickets.attachments.create');
     const contactId = input.kind === 'CUSTOMER_MESSAGE' ? (input.contactId ?? null) : null;
     const existing = await tx.ticketMessage.findUnique({
       where: {
@@ -136,14 +146,19 @@ export async function createMessage(
           clientMessageId: input.clientMessageId,
         },
       },
-      include: { event: { select: { id: true } } },
+      include: {
+        event: { select: { id: true } },
+        attachments: { select: attachmentSelect, orderBy: { id: 'asc' } },
+      },
     });
     if (existing) {
       if (
         existing.recordedByUserId !== actorUserId ||
         existing.kind !== input.kind ||
         existing.content !== input.content ||
-        existing.contactId !== contactId
+        existing.contactId !== contactId ||
+        JSON.stringify(existing.attachments.map((x) => x.id).sort()) !==
+          JSON.stringify([...(input.attachmentIds ?? [])].sort())
       ) {
         throw new AppError(
           'MESSAGE_ID_CONFLICT',
@@ -201,6 +216,16 @@ export async function createMessage(
         createdAt: now,
       },
     });
+    const attachments = await attachFiles(
+      tx,
+      workspaceId,
+      ticketId,
+      actorUserId,
+      message.id,
+      input.kind,
+      input.attachmentIds ?? [],
+      metadata,
+    );
     await tx.ticket.update({
       where: { workspaceId_id: { workspaceId, id: ticketId } },
       data: {
@@ -234,7 +259,7 @@ export async function createMessage(
         details: { reason: 'Mensagem do cliente registrada.', causedByMessageId: message.id },
       });
     }
-    return { message: messageDto(message), eventId: event.id, replayed: false };
+    return { message: messageDto({ ...message, attachments }), eventId: event.id, replayed: false };
   });
 }
 
