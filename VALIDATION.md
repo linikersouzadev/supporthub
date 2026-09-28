@@ -1,73 +1,53 @@
-# Bloco 5 — Registro de validação
+# Bloco 6 — Evidências de validação
 
-Data: 2026-09-17. Base: cópia corrigida do Bloco 4 enviada nesta conversa. O histórico Git atual da máquina do usuário não está disponível nesta cópia.
+Data: 2026-09-24. Base: código do `supporthub(1).zip` enviado pelo usuário, com Bloco 5 e suas correções. O usuário confirmou o Bloco 5 testado e commitado; seu Git atual não veio no ZIP.
 
-## Resultado desta entrega
+**Implementação entregue; aceite completo pendente do gate no PostgreSQL/S3/navegador reais.** Não há resultado remoto de CI alegado.
 
-O Bloco 5 está implementado. A aprovação completa depende dos testes com PostgreSQL nativo e navegador descritos abaixo; os testes do Bloco 4 já apresentados pelo usuário não substituem essa validação.
+## Executado nesta entrega
 
-| Verificação executada | Resultado |
-| --- | --- |
-| `pnpm install --frozen-lockfile` | Dependências instaladas; versões externas do lockfile preservadas. |
-| `pnpm db:generate` | Prisma Client 7.10.0 gerado. |
-| `pnpm lint` | Passou. |
-| `pnpm typecheck` | Passou, 8 tarefas bem-sucedidas, incluindo builds necessários dos pacotes compartilhados. |
-| `pnpm build` | Passou, 5 tarefas bem-sucedidas. |
-| `pnpm --filter @supporthub/domain test` | 10 testes passaram. |
-| `pnpm --filter @supporthub/web test` | 14 testes passaram, incluindo conflito, rascunho, idempotência, visibilidade e troca de Workspace. |
-| `pnpm --filter @supporthub/api exec vitest run src/app/build-app.test.ts src/config/env.test.ts src/modules/auth/password.service.test.ts` | 8 testes de unidade passaram. |
-| `pnpm security:secrets` | Passou. |
-| `playwright test --list`, com banco de testes configurado | 5 cenários reconhecidos em 2 arquivos; somente descoberta, sem execução no navegador. |
+| Verificação             | Resultado e alcance                                                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Prisma Client 7.10.0    | Gerado para o schema com Attachment                                                                                                     |
+| TypeScript              | API, web, db e builds dos pacotes passaram                                                                                              |
+| ESLint                  | Passou nas fontes TS/TSX                                                                                                                |
+| Build                   | Pacotes, API e Vite passaram; web com 103 módulos                                                                                       |
+| Domínio                 | 12 testes passaram, incluindo RBAC e limites                                                                                            |
+| Interface               | 19 testes passaram, incluindo fila de dois uploads, retry, rascunho, download sob demanda, abandono e bloqueio de Workspace/logout      |
+| Módulo de anexos da API | 22 testes passaram com PGlite/protocolo PostgreSQL e storage controlado; não equivalem ao provedor real                                 |
+| Assinatura S3           | Vetor oficial SigV4, URL/TTL/disposição/encoding e transporte controlado passaram, incluídos nos 22 testes acima                        |
+| Migrações com dados     | Os dois testes de migration passaram diretamente no PGlite, com SQL real: histórico do Bloco 4→5 e preservação do Bloco 5→6/constraints |
+| Banco vazio             | Os seis arquivos SQL de migration foram aplicados no PGlite descartável                                                                 |
+| Secret scan             | Passou; nenhum segredo local incluído no pacote                                                                                         |
+| Playwright              | Sete cenários reconhecidos em três arquivos, incluindo os dois novos fluxos de anexos; **somente descoberta**                           |
 
-Total confirmado de testes de unidade/componente: **32**. Nenhum teste de integração foi contabilizado nesse total.
+Os comandos locais executaram os binários de TypeScript/ESLint/Vite/Vitest disponíveis no cache com as versões do projeto. O lockfile não foi alterado e não houve atualização geral de dependências. Não é alegada uma nova instalação remota completa a partir do registro.
 
-## Limites observados no ambiente de implementação
+## Limitações verificadas
 
-Não havia Docker/PostgreSQL nativo disponível. O schema engine do Prisma usado em `migrate deploy` encerrou com `fatal library error, lookup self`; não há aprovação de deploy de migrations neste ambiente.
+Não há Docker, PostgreSQL nativo nem Chromium neste ambiente. A imagem Garage v2.3.0 e o provisionamento foram conferidos na documentação oficial, mas seu pull/boot e compatibilidade real ainda precisam do gate Docker. `s3-storage.integration.test.ts` ficou skipped na exploração local por falta de TEST_S3. O gate `verify:block6` torna essa configuração obrigatória e falha em sua ausência.
 
-Como verificação adicional, os cinco arquivos de migration foram aplicados como SQL em um banco PGlite descartável. A execução dos testes sobre seu adaptador de protocolo produziu erros como `unexpected commandComplete` e falhas em consultas posteriores a erros SQL provocados pelos próprios testes. Essa tentativa não aprovou a suíte de integração e não substitui PostgreSQL 17. Os testes de rollback e integridade foram mantidos, sem relaxar as asserções para contornar a falha.
+A tentativa de executar toda a suíte da API no protocolo PGlite terminou com 51 testes aprovados, dois de conversa não aprovados e um de S3 skipped (antes dos dois últimos cenários específicos de anexos). Os erros surgiram após falha SQL proposital do teste legado de auditoria, com perda de sincronização do adaptador; o mesmo problema de rollback e consulta subsequente foi reproduzido na cópia de referência do Bloco 5. A verificação direta das migrations passou sem esse adaptador. **Isso não aprova a suíte completa**, não substitui PostgreSQL 17 e não justifica remover os testes existentes. Seus testes de rollback/foreign keys permanecem intactos.
 
-O download do Chromium expirou nas tentativas disponíveis. Os testes Playwright foram escritos e enumerados, mas não executados. A auditoria de dependências do CI também permanece uma verificação a executar; o secret scan não equivale a essa auditoria.
+A execução local dos cenários concorrentes usou uma conexão serializada para o protocolo embarcado. Não prova disputa entre conexões PostgreSQL independentes. O teste entregue usa o pool normal no PostgreSQL real e conserva as asserções de quota, cancelamento, associação e preservação do histórico.
 
-## Gates ainda obrigatórios
+Não foram executados: `prisma migrate deploy` em PostgreSQL nativo, pull/boot do Garage, integração com S3 real, sete E2E em Chromium, auditoria remota de dependências e workflow GitHub Actions. Os testes escritos não são apresentados como execução bem-sucedida desses gates.
 
-Execute o roteiro [Validação do Bloco 5 no Windows](docs/implementation/block-05-validation.md), usando `supporthub_test` separado do desenvolvimento. Confirme:
+## Gate de aceite
 
-- deploy das migrations e segundo deploy sem pendências;
-- `pnpm test` completo, incluindo `conversation.integration.test.ts`, `ticket-history-migration.integration.test.ts` e as integrações anteriores, sem skip;
-- concorrência, rollback conjunto de ticket/mensagem/evento/auditoria, isolamento de Workspace, idempotência e preservação do legado;
-- `pnpm test:e2e:prepare` e os 5 cenários Playwright com seus próprios servidores;
-- ciclo manual de atendimento, conflito entre abas, troca de Workspace e persistência após recarregar.
+Siga [block-06-validation.md](docs/implementation/block-06-validation.md), incluindo criação de `supporthub_test` e serviço `storage-test`. Execute:
 
-O CI contém os gates com PostgreSQL 17 e Chromium; nenhum resultado remoto de CI é alegado nesta entrega. Registre aqui os resultados reais do seu ambiente antes do commit de documentação.
+```powershell
+pnpm verify:block6 --e2e
+if ($LASTEXITCODE -ne 0) { throw 'A validação falhou. Envie a primeira falha completa.' }
+pnpm security:audit
+if ($LASTEXITCODE -ne 0) { throw 'A auditoria de dependências precisa de revisão.' }
+```
 
-Aplicação e seleção dos quatro commits: [Guia de entrega](docs/implementation/block-05-delivery.md).
+Nesse comando, as integrações de anexos são obrigatórias e o Playwright usa builds novos. Registre abaixo somente resultados observados, com data, commit local e ambiente. Não aceite testes de integração skipped como aprovação. Depois, execute o fluxo manual e aplique a migration no banco de desenvolvimento conforme o roteiro.
 
-## Atualização — execução no Windows em 2026-09-22
+## Resultado no ambiente do usuário
 
-Fonte: saída do PowerShell enviada pelo usuário em `Texto colado(1).txt`, após os quatro commits do Bloco 5, com HEAD informado `ac00a18`. Esta execução complementa o registro do ambiente de implementação de 17/09; os resultados abaixo foram observados na máquina do usuário.
+A preencher após execução real.
 
-| Verificação | Resultado observado |
-| --- | --- |
-| PostgreSQL do Compose | Healthy. |
-| Instalação com lockfile congelado e build dos pacotes | Passaram. |
-| Deploy em `supporthub_test` | As cinco migrations foram aplicadas; o segundo deploy não encontrou pendências. |
-| Lint e typecheck | Passaram; typecheck com 8 tarefas bem-sucedidas. |
-| Domínio | 10 testes passaram. |
-| Banco | 2 testes passaram, incluindo a migração de chamados legados com dados. |
-| API | 33 testes passaram, incluindo os 13 de conversa e as integrações dos blocos anteriores. |
-| Interface | 14 testes passaram. |
-| Build | Passou, com aviso de tamanho do bundle. |
-| Secret scan | Passou. |
-| Preparação E2E e instalação do Chromium | Concluídas. O download se recuperou da primeira tentativa com timeout. |
-| Playwright | 2 cenários passaram e 3 falharam na localização de controles. |
-
-**59 testes de unidade, componente e integração passaram**, com as integrações executadas em PostgreSQL. Isso encerra a pendência de execução dessas suítes descrita no registro de 17/09, para a base testada pelo usuário.
-
-Os dois cenários de conversa pararam em `getByLabel('Prioridade', { exact: true })`. No markup atual, o `select` fica dentro do `label`, e a busca pelo texto completo do rótulo também considera o texto das opções. A correção usa o papel `combobox` e seu nome acessível exato para prioridade e responsável.
-
-O cenário de clientes encontrou dois botões para a busca parcial `Adicionar`. A correção delimita as regiões de empreendimentos e contatos e usa nomes exatos. A verificação do empreendimento procura a célula da tabela; a edição do contato localiza a linha pelo campo rotulado, pois o nome deixa de ser texto da célula durante a edição.
-
-A correção preserva os cinco cenários, suas verificações de persistência e a verificação de autorização 403. Não há aumento de timeout, skip ou mudança de regra do produto. Lint dos arquivos E2E, typecheck da interface e descoberta dos cinco cenários passaram após a alteração. A execução desses cenários corrigidos no navegador permanece pendente: a tentativa de instalar o navegador no ambiente de implementação recebeu um arquivo inválido para extração.
-
-Pendências atuais: repetir os cinco E2E após a correção, teste manual do fluxo, auditoria de dependências e resultado do CI. Nenhum desses itens é considerado aprovado por este registro.
+O registro anterior foi preservado em [block-05-validation-record.md](docs/implementation/block-05-validation-record.md). Aplicação e commits do bloco atual: [block-06-delivery.md](docs/implementation/block-06-delivery.md).

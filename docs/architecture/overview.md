@@ -85,7 +85,7 @@ Block 4 adds workspace-scoped Ticket creation, numbering, queue/search/filtering
 
 ## Deferred domains
 
-Attachments, TechnicalProblem, KnowledgeArticle, TrainingSession, SLA/dashboard/reporting, channel integrations, AI, portal and billing remain deferred.
+TechnicalProblem, KnowledgeArticle, TrainingSession, SLA/dashboard/reporting, channel integrations, AI, portal and billing remain deferred.
 
 ## Block 5 conversation and workflow
 
@@ -96,3 +96,9 @@ Attachments, TechnicalProblem, KnowledgeArticle, TrainingSession, SLA/dashboard/
 Ticket queries include the active Workspace in their cache key. Switching cancels reads, clears previous workspace data and remounts forms. An expected-workspace header detects stale tabs without granting tenant access. The API remains authoritative for permissions, relations and state transitions.
 
 See ADR-010/ADR-011 and `docs/api/ticket-conversation.md` for ordering, migration provenance, visibility and transition contracts.
+
+## Block 6 private attachments
+
+`Attachment` reserves an author/kind/ticket/workspace-bound object before upload. Object bytes live in private S3 storage; the database stores metadata and a server-generated key. READY uploads become ATTACHED in the same transaction as a new message, event and audit. The ticket lock coordinates publication, cancellation and cleanup. Network operations happen outside database transactions.
+
+The API module `attachments` owns upload validation, SigV4 storage, private download authorization and bounded reconciliation. Development and test storage are separate Garage services/volumes. PUBLIC projections filter internal message attachments before pagination. The web composer allows two uploads at a time and includes them in workspace/logout mutation guards. See ADR-012/ADR-013 and `docs/api/ticket-attachments.md`.
