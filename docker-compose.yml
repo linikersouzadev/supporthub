@@ -9,15 +9,58 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-supporthub}
       POSTGRES_DB: ${POSTGRES_DB:-supporthub}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - supporthub_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-supporthub} -d ${POSTGRES_DB:-supporthub}"]
+      test:
+        ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-supporthub} -d ${POSTGRES_DB:-supporthub}']
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 5s
 
+  storage:
+    image: dxflrs/garage:v2.3.0
+    command: ['/garage', 'server', '--single-node', '--default-bucket']
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?Execute pnpm storage:configure}
+      GARAGE_DEFAULT_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?Configure S3_ACCESS_KEY_ID}
+      GARAGE_DEFAULT_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?Configure S3_SECRET_ACCESS_KEY}
+      GARAGE_DEFAULT_BUCKET: ${S3_BUCKET:-supporthub-dev}
+    ports: ['127.0.0.1:3900:3900']
+    volumes:
+      - ./infra/garage.toml:/etc/garage.toml:ro
+      - supporthub_storage_data:/var/lib/garage
+    healthcheck:
+      test: ['CMD', '/garage', 'status']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  storage-test:
+    image: dxflrs/garage:v2.3.0
+    command: ['/garage', 'server', '--single-node', '--default-bucket']
+    profiles: [test]
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_TEST_RPC_SECRET:?Execute pnpm storage:configure}
+      GARAGE_DEFAULT_ACCESS_KEY: ${TEST_S3_ACCESS_KEY_ID:?Configure TEST_S3_ACCESS_KEY_ID}
+      GARAGE_DEFAULT_SECRET_KEY: ${TEST_S3_SECRET_ACCESS_KEY:?Configure TEST_S3_SECRET_ACCESS_KEY}
+      GARAGE_DEFAULT_BUCKET: ${TEST_S3_BUCKET:-supporthub-test}
+    ports: ['127.0.0.1:3904:3900']
+    volumes:
+      - ./infra/garage.toml:/etc/garage.toml:ro
+      - supporthub_storage_test_data:/var/lib/garage
+    healthcheck:
+      test: ['CMD', '/garage', 'status']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
 volumes:
   supporthub_postgres_data:
+  supporthub_storage_data:
+  supporthub_storage_test_data:

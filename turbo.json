@@ -22,5 +22,12 @@
       "cache": false,
       "persistent": true
     }
-  }
+  },
+  "globalPassThroughEnv": [
+    "ATTACHMENTS_ENABLED",
+    "S3_*",
+    "TEST_S3_*",
+    "REQUIRE_ATTACHMENT_INTEGRATION",
+    "E2E_*"
+  ]
 }
